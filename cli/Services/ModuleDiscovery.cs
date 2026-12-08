@@ -111,6 +111,7 @@ internal static partial class ModuleDiscovery
             ("Auth: Duende",           "AddDuendeIdentityServer("),
             ("Auth: Keycloak",         "AddKeycloak("),
             ("Auth: Okta",             "AddOkta("),
+            ("Auth: bearer tokens",    "AddExternalProviderBearer("),
         };
 
         foreach (var (label, marker) in probes)

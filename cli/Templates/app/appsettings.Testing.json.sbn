@@ -1,6 +1,16 @@
 {
-  "Identity": {
+{{ if auth == "openiddict" }}  "Identity": {
     "UseDevelopmentCertificates": true,
     "AllowPasswordFlow": true
+  }{{ if use_redis_cache || use_security_guard }},{{ end }}
+{{ end }}{{ if use_redis_cache }}  "Caching": {
+    "Redis": {
+      "SharedCoordination": false
+    }
+  }{{ if use_security_guard }},{{ end }}
+{{ end }}{{ if use_security_guard }}  "Security": {
+    "InMemoryStores": {
+      "Mode": "Warn"
+    }
   }
-}
+{{ end }}}

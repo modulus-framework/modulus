@@ -8,10 +8,10 @@ namespace Modulus.Cli.Tests;
 public class AuthProvidersTests
 {
     [Fact]
-    public void All_contains_nine_choices()
+    public void All_contains_ten_choices()
     {
         // none + openiddict + 7 external providers = 9
-        AuthProviders.All.Should().HaveCount(9);
+        AuthProviders.All.Should().HaveCount(10);
     }
 
     [Fact]
@@ -98,11 +98,20 @@ public class AuthProvidersTests
     }
 
     [Fact]
-    public void Keys_contains_all_nine_keys()
+    public void Keys_contains_all_ten_keys()
     {
         AuthProviders.Keys.Should().BeEquivalentTo(
-            new[] { "none", "openiddict", "auth0", "authentik", "casdoor", "azuread", "duende", "keycloak", "okta" });
+            new[] { "none", "openiddict", "auth0", "authentik", "casdoor", "azuread", "duende", "keycloak", "okta", "modulus" });
     }
+
+    [Theory]
+    [InlineData(".AddExternalProviderBearer(builder.Configuration, ExternalBearerProvider.Keycloak);", "keycloak")]
+    [InlineData(".AddExternalProviderBearer(builder.Configuration, ExternalBearerProvider.AzureAd);", "azuread")]
+    [InlineData(".AddExternalProviderBearer(builder.Configuration, ExternalBearerProvider.Modulus);", "modulus")]
+    [InlineData("builder.Services.AddAuthentication().AddKeycloak(builder.Configuration);", "keycloak")]
+    [InlineData("builder.AddModulusOpenIddict(options => { });", "openiddict")]
+    public void Detect_recognises_the_bearer_registration_and_the_older_sign_in_adapters(string program, string expected)
+        => AuthProviders.Detect(program)!.Key.Should().Be(expected);
 
     [Fact]
     public void DisplayChoices_has_same_count_as_all()

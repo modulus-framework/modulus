@@ -33,7 +33,7 @@ internal sealed class AddAuditStoreCommand : Command<AddAuditStoreCommand.Settin
             throw new InvalidOperationException($"Program.cs not found at {app.ProgramCsPath}.");
 
         var provider = app.Modules.Select(m => m.DatabaseProvider).FirstOrDefault(p => NewAppCommand.KnownProviders.Contains(p)) ?? "SQLite";
-        var model = new AuditStoreModel { RootNamespace = app.RootNamespace, DbProvider = provider, TargetFramework = AppFramework.Resolve(app.ProgramCsPath) };
+        var model = new AuditStoreModel { RootNamespace = app.RootNamespace, DbProvider = provider, DatabaseScope = DbProviderInfo.ScopeOf(app.SolutionDir), TargetFramework = AppFramework.Resolve(app.ProgramCsPath) };
         var written = new List<string>();
         var hints = new List<string>();
 
@@ -79,6 +79,8 @@ internal sealed class AddAuditStoreCommand : Command<AddAuditStoreCommand.Settin
 
     internal sealed class AuditStoreModel
     {
+        public string? DatabaseScope { get; init; }
+
         public string RootNamespace { get; init; } = "";
         public string DbProvider { get; init; } = "SQLite";
         public string TargetFramework { get; init; } = AppFramework.Default;
@@ -87,7 +89,7 @@ internal sealed class AddAuditStoreCommand : Command<AddAuditStoreCommand.Settin
         public string EfProviderPackage => DbProviderInfo.Package(DbProvider);
         public string EfProviderVersion => DbProviderInfo.Version(DbProvider);
         public string UseDbMethod => DbProviderInfo.UseMethod(DbProvider);
-        public string AuditConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Audit");
+        public string AuditConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Audit", DatabaseScope);
     }
 
     private void Write(string template, AuditStoreModel model, string path, List<string> written, ModuleDiscovery.AppInventory app)

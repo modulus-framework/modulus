@@ -144,14 +144,17 @@ internal static partial class CodeGen
         if (!string.IsNullOrEmpty(module))
         {
             // Strategy 1: directory matching the module namespace pattern (e.g., MyApp.Modules.Catalog).
-            var namespaceMatches = Directory.GetDirectories(modulesDir, $"*.Modules.{module}", SearchOption.TopDirectoryOnly)
+            // Case-insensitive on every OS (--module catalog finds Catalog on Linux too).
+            var byName = new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive, RecurseSubdirectories = false };
+            var namespaceMatches = Directory.GetDirectories(modulesDir, $"*.Modules.{module}", byName)
                 .ToArray();
             if (namespaceMatches.Length == 1)
                 return namespaceMatches[0];
 
             // Strategy 2: layer directories under a folder containing the module
             // name (e.g., Users/MyApp.Modules.Users.Domain).
-            var layerDirs = Directory.GetDirectories(modulesDir, $"*.Modules.{module}.*", SearchOption.AllDirectories)
+            var layerDirs = Directory.GetDirectories(modulesDir, $"*.Modules.{module}.*",
+                    new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive, RecurseSubdirectories = true })
                 .ToArray();
             if (layerDirs.Length > 0)
             {

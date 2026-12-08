@@ -41,6 +41,8 @@ internal sealed class GenerateCrudCommand : Command<GenerateCrudCommand.Settings
 
     private int ExecuteCore(CommandContext ctx, Settings s)
     {
+        NewAppCommand.RefuseRetiredOptions(ctx?.Remaining.Parsed);
+
         var entity = !string.IsNullOrWhiteSpace(s.Entity)
             ? CodeGen.ValidateIdentifier(s.Entity, "Entity")
             : Ux.AskRequired("Entity name [grey](e.g. Product, Order)[/]:",
@@ -203,12 +205,13 @@ internal sealed class GenerateCrudCommand : Command<GenerateCrudCommand.Settings
         }
 
         // ── BFFs: every BFF gets the module's typed client with this entity's read methods ──
-        if (ModuleDiscovery.Inventory(Environment.CurrentDirectory) is { Bffs.Count: > 0 } app)
+        // Inside a service (src/Services/{Name}) these are the main app's BFFs, calling the service.
+        if (ModuleDiscovery.Inventory(Environment.CurrentDirectory) is { } app)
         {
-            foreach (var bff in app.Bffs)
+            foreach (var (bff, display, service) in BffApiClients.Reaching(app.SolutionDir))
             {
-                foreach (var file in BffApiClients.EnsureModule(_templates, bff, module.Name, [entity]))
-                    generated.Add($"src/Bff/{bff.ProjectName}/{file}");
+                foreach (var file in BffApiClients.EnsureModule(_templates, bff, module.Name, [entity], service))
+                    generated.Add($"{display}/{file}");
             }
         }
 

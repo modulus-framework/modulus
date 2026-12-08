@@ -23,10 +23,12 @@ public sealed class CompanyTopUpOnStartupTests : IDisposable
     private readonly Company _tenant = new();
     private readonly TenantInfo _acme = new(Guid.NewGuid(), "acme");
     private readonly TenantInfo _globex = new(Guid.NewGuid(), "globex");
+    private readonly List<TenantInfo> _companies = [];
 
     public CompanyTopUpOnStartupTests()
     {
         _connection.Open();
+        _companies.AddRange([_acme, _globex]);
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<ICurrentTenant>(_tenant);
@@ -34,7 +36,7 @@ public sealed class CompanyTopUpOnStartupTests : IDisposable
         services.AddPermissions("orders", permissions => permissions.Add("orders:read", "Read orders"));
         services.AddEfCoreAuthorizationStores(o => o.UseSqlite(_connection));
         services.Configure<CompanyProvisioningOptions>(o => o.Grants = new() { ["Admin"] = ["orders:read"] });
-        services.AddSingleton<ITenantStore>(new FakeStore([_acme, _globex]));
+        services.AddSingleton<ITenantStore>(new FakeStore(_companies));
         _provider = services.BuildServiceProvider();
 
         using var db = _provider.GetRequiredService<IDbContextFactory<AuthorizationStoreDbContext>>().CreateDbContext();
@@ -171,6 +173,33 @@ public sealed class CompanyTopUpOnStartupTests : IDisposable
             return Task.FromResult<IReadOnlyList<string>>(["Admin:orders:export"]);
         }
     }
+
+    [Fact]
+    public async Task With_an_interval_a_company_created_after_startup_receives_the_baseline_without_a_restart()
+    {
+        _provider.GetRequiredService<IOptions<CompanyProvisioningOptions>>().Value.TopUpInterval = TimeSpan.FromMilliseconds(50);
+        var worker = _provider.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<CompanyGrantTopUpService>().Single();
+
+        // Another host (the API that owns the tenant store) creates a company while this one runs.
+        var initech = new TenantInfo(Guid.NewGuid(), "initech");
+        _companies.Add(initech);
+
+        // The test database is one in-memory connection, so the worker is stopped before each read.
+        var granted = false;
+        for (var attempt = 0; attempt < 20 && !granted; attempt++)
+        {
+            await worker.StartAsync(CancellationToken.None);
+            await Task.Delay(250);
+            await worker.StopAsync(CancellationToken.None);
+            granted = (await AdminGrantsAsync(initech)).Contains(("orders:read", PermissionGrantType.Allow));
+        }
+
+        granted.Should().BeTrue("the periodic run provisions a company the store lists after start-up");
+    }
+
+    [Fact]
+    public void Without_an_interval_the_top_up_runs_only_at_startup()
+        => _provider.GetRequiredService<IOptions<CompanyProvisioningOptions>>().Value.TopUpInterval.Should().BeNull();
 
     private sealed class FakeStore(IReadOnlyList<TenantInfo> companies) : ITenantStore
     {

@@ -94,3 +94,21 @@ Modulus.Identity.Casdoor.CasdoorOptions.Scope.set -> void
 const Modulus.Identity.Abstractions.FederatedProviders.Casdoor = "Casdoor" -> string!
 static Modulus.Identity.Casdoor.CasdoorExtensions.AddCasdoor(this Microsoft.AspNetCore.Authentication.AuthenticationBuilder! builder, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.AspNetCore.Authentication.AuthenticationBuilder!
 static Modulus.Identity.Casdoor.CasdoorExtensions.AddCasdoorWithProfileFetch(this Microsoft.AspNetCore.Authentication.AuthenticationBuilder! builder, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.AspNetCore.Authentication.AuthenticationBuilder!
+const Modulus.Identity.ExternalProviders.ExternalProviderBearerExtensions.Scheme = "Bearer" -> string!
+Modulus.Identity.ExternalProviders.ExternalBearerProvider
+Modulus.Identity.ExternalProviders.ExternalBearerProvider.Auth0 = 1 -> Modulus.Identity.ExternalProviders.ExternalBearerProvider
+Modulus.Identity.ExternalProviders.ExternalBearerProvider.Authentik = 5 -> Modulus.Identity.ExternalProviders.ExternalBearerProvider
+Modulus.Identity.ExternalProviders.ExternalBearerProvider.AzureAd = 3 -> Modulus.Identity.ExternalProviders.ExternalBearerProvider
+Modulus.Identity.ExternalProviders.ExternalBearerProvider.Casdoor = 6 -> Modulus.Identity.ExternalProviders.ExternalBearerProvider
+Modulus.Identity.ExternalProviders.ExternalBearerProvider.Duende = 4 -> Modulus.Identity.ExternalProviders.ExternalBearerProvider
+Modulus.Identity.ExternalProviders.ExternalBearerProvider.Keycloak = 0 -> Modulus.Identity.ExternalProviders.ExternalBearerProvider
+Modulus.Identity.ExternalProviders.ExternalBearerProvider.Modulus = 7 -> Modulus.Identity.ExternalProviders.ExternalBearerProvider
+Modulus.Identity.ExternalProviders.ExternalBearerProvider.Okta = 2 -> Modulus.Identity.ExternalProviders.ExternalBearerProvider
+Modulus.Identity.ExternalProviders.ExternalProviderBearerExtensions
+Modulus.Identity.ExternalProviders.ModulusIssuerOptions
+Modulus.Identity.ExternalProviders.ModulusIssuerOptions.Audience.get -> string?
+Modulus.Identity.ExternalProviders.ModulusIssuerOptions.Audience.set -> void
+Modulus.Identity.ExternalProviders.ModulusIssuerOptions.Authority.get -> string!
+Modulus.Identity.ExternalProviders.ModulusIssuerOptions.Authority.set -> void
+Modulus.Identity.ExternalProviders.ModulusIssuerOptions.ModulusIssuerOptions() -> void
+static Modulus.Identity.ExternalProviders.ExternalProviderBearerExtensions.AddExternalProviderBearer(this Microsoft.AspNetCore.Authentication.AuthenticationBuilder! builder, Microsoft.Extensions.Configuration.IConfiguration! configuration, Modulus.Identity.ExternalProviders.ExternalBearerProvider provider) -> Microsoft.AspNetCore.Authentication.AuthenticationBuilder!

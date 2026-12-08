@@ -43,6 +43,87 @@ public sealed class HybridCacheTemplateTests
         csproj.Should().Contain("Modulus.Caching.Redis");
     }
 
+    [Fact]
+    public void Redis_host_shares_the_migration_lock_and_idempotency_store_across_replicas()
+    {
+        var model = Model("redis");
+        model.EnableIdempotency = true;
+        var program = ApiHostSource.Render(_engine, model);
+        var csproj = _engine.Render("app/api.csproj", model);
+
+        program.Should().Contain("builder.Configuration.GetValue(\"Caching:Redis:SharedCoordination\", true)");
+        program.Should().Contain("builder.Services.AddRedisDistributedLock();");
+        program.Should().Contain("builder.Services.AddRedisIdempotencyStore();");
+        program.Should().Contain("using Modulus.AspNetCore.Redis.Idempotency;");
+        csproj.Should().Contain("Synvro.Modulus.AspNetCore.Redis");
+    }
+
+    [Fact]
+    public void Inmemory_host_keeps_the_single_node_lock_and_idempotency_store()
+    {
+        var model = Model("inmemory");
+        model.EnableIdempotency = true;
+        var program = ApiHostSource.Render(_engine, model);
+
+        program.Should().NotContain("AddRedisDistributedLock").And.NotContain("AddRedisIdempotencyStore");
+        _engine.Render("app/api.csproj", model).Should().NotContain("Modulus.AspNetCore.Redis");
+    }
+
+    [Theory]
+    [InlineData("openiddict", "redis")]
+    [InlineData("keycloak", "redis")]
+    [InlineData("keycloak", "inmemory")]
+    [InlineData("none", "redis")]
+    public void Test_settings_are_valid_json_and_only_warn_about_in_memory_stores(string auth, string caching)
+    {
+        var model = Model(caching);
+        model.Auth = auth;
+
+        using var doc = JsonDocument.Parse(_engine.Render("app/appsettings.Testing.json", model));
+        var warns = doc.RootElement.TryGetProperty("Security", out var security)
+            && security.GetProperty("InMemoryStores").GetProperty("Mode").GetString() == "Warn";
+        warns.Should().Be(model.UseSecurityGuard, "the test host falls back to in-memory stores and is not production");
+    }
+
+    [Theory]
+    [InlineData("openiddict", "redis")]
+    [InlineData("openiddict", "inmemory")]
+    [InlineData("none", "redis")]
+    public void Development_and_testing_settings_run_without_redis(string auth, string caching)
+    {
+        var model = Model(caching);
+        model.Auth = auth;
+        foreach (var file in new[] { "app/appsettings.Development.json", "app/appsettings.Testing.json" })
+        {
+            using var doc = JsonDocument.Parse(_engine.Render(file, model));
+            var coordination = doc.RootElement.TryGetProperty("Caching", out var c)
+                && c.GetProperty("Redis").GetProperty("SharedCoordination").GetBoolean() == false;
+            coordination.Should().Be(caching == "redis", file);
+        }
+
+        using var production = JsonDocument.Parse(_engine.Render("app/appsettings.json", model));
+        if (caching == "redis")
+            production.RootElement.GetProperty("Caching").GetProperty("Redis").GetProperty("SharedCoordination").GetBoolean().Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("redis", true, new string[0])]
+    [InlineData("inmemory", true, new[] { "IIdempotencyStore" })]
+    [InlineData("inmemory", false, new[] { "IIdempotencyStore", "ISettingStore" })]
+    [InlineData("redis", false, new[] { "ISettingStore" })]
+    public void Production_refuses_in_memory_stores_except_the_ones_the_app_chose(string caching, bool multiTenancy, string[] allowed)
+    {
+        var model = Model(caching);
+        model.Auth = "openiddict";
+        model.EnableIdempotency = true;
+        model.MultiTenancy = multiTenancy;
+
+        using var doc = JsonDocument.Parse(_engine.Render("app/appsettings.json", model));
+        var check = doc.RootElement.GetProperty("Security").GetProperty("InMemoryStores");
+        check.GetProperty("Mode").GetString().Should().Be("Fail");
+        check.GetProperty("Allow").EnumerateArray().Select(e => e.GetString()).Should().BeEquivalentTo(allowed);
+    }
+
     [Theory]
     [InlineData("inmemory")]
     [InlineData("redis")]

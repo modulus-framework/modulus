@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using Modulus.Cli.Services;
 using Xunit;
@@ -159,11 +160,11 @@ public sealed class ApiPermissionTests
         wired.Split("builder.Services.AddModulusAuthorization();").Should().HaveCount(2);
         // The lines go into the feature services method (FeatureServicesSetup.cs) before its `return builder;`, in order.
         var lines = wired.ReplaceLineEndings("\n");
-        var checker = lines.IndexOf("builder.Services.AddGrantStorePermissionChecker();", StringComparison.Ordinal);
+        // The authorization store already registers the grant-store checker, so it is not added again.
+        wired.Split("builder.Services.AddGrantStorePermissionChecker();").Should().HaveCount(2);
         var permissions = lines.IndexOf("builder.Services.AddPermissions(\"orders\", permissions => permissions.Add(\"orders:orders:manage\", \"Manage Orders.\"));", StringComparison.Ordinal);
         var grants = lines.IndexOf("GrantToRole(role, \"orders:orders:manage\")", StringComparison.Ordinal);
-        checker.Should().BeGreaterThan(0);
-        permissions.Should().BeGreaterThan(checker, "the lines keep the order they were listed in");
+        permissions.Should().BeGreaterThan(0);
         grants.Should().BeGreaterThan(permissions);
         lines.IndexOf("return builder;", StringComparison.Ordinal).Should().BeGreaterThan(grants, "the services are registered before the host is built");
         ApiPermissionWiring.EnsurePermission(wired, "Orders", "orders:orders:manage", "Manage Orders.").Should().Be(wired);
@@ -199,12 +200,25 @@ public sealed class ApiPermissionTests
     }
 
     [Fact]
-    public void An_app_without_the_example_module_has_no_authorization_database()
+    public void An_app_without_the_example_module_still_keeps_its_grants_in_the_authorization_database()
     {
         var model = App(noExample: true);
 
-        _engine.Render("app/api/DatabaseStartup", model).Should().NotContain("SeedPermissionGrantsAsync");
-        _engine.Render("app/appsettings.json", model).Should().NotContain("\"Authorization\"");
+        model.AuthorizationStore.Should().BeTrue();
+        _engine.Render("app/api/DatabaseStartup", model).Should().Contain("SeedPermissionGrantsAsync");
+        ApiHostSource.Render(_engine, model).Should().Contain("builder.Services.AddAuthorizationStore(builder.Configuration);");
+        using var settings = JsonDocument.Parse(_engine.Render("app/appsettings.json", model));
+        settings.RootElement.GetProperty("ConnectionStrings").TryGetProperty("Authorization", out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public void An_app_with_no_sign_in_and_no_example_has_no_authorization_database()
+    {
+        var model = App(auth: "none", noExample: true);
+
+        model.AuthorizationStore.Should().BeFalse();
+        using var settings = JsonDocument.Parse(_engine.Render("app/appsettings.json", model));
+        settings.RootElement.GetProperty("ConnectionStrings").TryGetProperty("Authorization", out _).Should().BeFalse();
     }
 
     [Theory]

@@ -1,5 +1,7 @@
 using FluentAssertions;
 using Modulus.Cli.Commands;
+using Spectre.Console;
+using Spectre.Console.Cli;
 using Xunit;
 
 namespace Modulus.Cli.Tests;
@@ -40,5 +42,37 @@ public sealed class RetiredOptionsTests
     {
         NewAppCommand.AuthNote("openiddict").Should().Contain("bearer token").And.Contain("Before production");
         NewAppCommand.AuthNote("keycloak").Should().BeNull();
+    }
+}
+
+/// <summary><c>generate-crud</c> once scaffolded pages; asking it for a UI engine must fail, not quietly generate the API only.</summary>
+[Trait("Category", "Unit")]
+[Collection(UxStateCollection.Name)]
+public sealed class GenerateCrudRetiredOptionsTests
+{
+    [Fact]
+    public void Generate_crud_refuses_a_ui_engine()
+    {
+        var output = new StringWriter();
+        var previous = AnsiConsole.Console;
+        AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(output), Interactive = InteractionSupport.No });
+        try
+        {
+            var parsed = new[] { ("--ui-engine", (string?)"razor") }.ToLookup(o => o.Item1, o => o.Item2);
+            var ctx = new CommandContext(["Product", "--ui-engine", "razor"], new Remaining(parsed), "generate-crud", null);
+
+            new GenerateCrudCommand().Execute(ctx, new GenerateCrudCommand.Settings { Entity = "Product" }).Should().Be(1);
+            output.ToString().Should().Contain("creates APIs only");
+        }
+        finally
+        {
+            AnsiConsole.Console = previous;
+        }
+    }
+
+    private sealed class Remaining(ILookup<string, string?> parsed) : IRemainingArguments
+    {
+        public ILookup<string, string?> Parsed { get; } = parsed;
+        public IReadOnlyList<string> Raw { get; } = [];
     }
 }

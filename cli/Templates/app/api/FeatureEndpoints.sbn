@@ -1,5 +1,5 @@
 {{ if auth == "openiddict" }}using Modulus.Identity.Extensions;
-{{ if example_permission }}using Modulus.Authorization.Management;
+{{ if authorization_store }}using Modulus.Authorization.Management;
 {{ end }}using Modulus.Navigation;
 {{ end }}namespace {{ root_namespace }}.Api.Endpoints;
 
@@ -13,7 +13,7 @@ internal static class FeatureEndpoints
     public static WebApplication MapApiFeatures(this WebApplication app)
     {
 {{ if auth == "openiddict" }}        app.MapModulusNavigation();
-{{ if example_permission }}        // Settings administration: the registered settings, read and written per scope (settings:manage; global needs settings:global:manage).
+{{ if authorization_store }}        // Settings administration: the registered settings, read and written per scope (settings:manage; global needs settings:global:manage).
         Modulus.Settings.SettingsAdministrationEndpoints.MapModulusSettingAdministration(app);
         // Authorization administration: grants, scoped grants, organization, delegations (authorization:manage; the Critical ones need their own grants).
         app.MapModulusAuthorizationManagement();

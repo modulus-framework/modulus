@@ -30,12 +30,13 @@ internal sealed class AddModuleCommand : Command<AddModuleCommand.Settings>
     public override int Execute(CommandContext ctx, Settings s)
     {
         s.Apply();
-        return CommandRunner.Run(() => ExecuteCore(ctx, s));
+        return CommandRunner.Run(() => ExecuteCore(s, Environment.CurrentDirectory));
     }
 
-    private int ExecuteCore(CommandContext ctx, Settings s)
+    /// <summary>Adds the module to the app found from <paramref name="startDir"/> (also used by <c>add-service</c>).</summary>
+    internal int ExecuteCore(Settings s, string startDir)
     {
-        var slnx = SolutionHelper.FindSolution(Environment.CurrentDirectory)
+        var slnx = SolutionHelper.FindSolution(startDir)
             ?? throw new InvalidOperationException(
                 "No .slnx file found in the current directory tree. " +
                 "Run this command from within a Modulus application.");
@@ -76,6 +77,7 @@ internal sealed class AddModuleCommand : Command<AddModuleCommand.Settings>
 
         var model = new ModuleModel
         {
+            DatabaseScope = DbProviderInfo.ScopeOf(solutionDir),
             RootNamespace = rootNs,
             ModuleName = moduleName,
             ModuleNamespace = moduleNs,

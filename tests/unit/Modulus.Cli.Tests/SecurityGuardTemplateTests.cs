@@ -39,12 +39,13 @@ public sealed class SecurityGuardTemplateTests
     }
 
     [Fact]
-    public void Without_an_example_module_the_fallback_policy_still_comes_from_AddModulusAuthorization()
+    public void Without_an_example_module_the_authorization_store_still_registers_AddModulusAuthorization_once()
     {
         var model = Model("keycloak");
         model.NoExample = true;
         model.ExamplePermission.Should().BeNull();
-        model.NeedsFallbackAuthorization.Should().BeTrue();
+        model.AuthorizationStore.Should().BeTrue("every host with a sign-in keeps its grants in a durable store");
+        model.NeedsFallbackAuthorization.Should().BeFalse();
 
         var program = ApiHostSource.Render(_engine, model);
 

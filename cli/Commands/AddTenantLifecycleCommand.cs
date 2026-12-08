@@ -45,6 +45,7 @@ internal sealed class AddTenantLifecycleCommand : Command<AddTenantLifecycleComm
         {
             RootNamespace = app.RootNamespace,
             DbProvider = provider,
+            DatabaseScope = DbProviderInfo.ScopeOf(app.SolutionDir),
             TargetFramework = AppFramework.Resolve(app.ProgramCsPath),
         };
 
@@ -179,6 +180,8 @@ internal sealed class AddTenantLifecycleCommand : Command<AddTenantLifecycleComm
 
     internal sealed class LifecycleModel
     {
+        public string? DatabaseScope { get; init; }
+
         public string RootNamespace { get; init; } = "";
         public string DbProvider { get; init; } = "SQLite";
         public string TargetFramework { get; init; } = AppFramework.Default;
@@ -187,7 +190,7 @@ internal sealed class AddTenantLifecycleCommand : Command<AddTenantLifecycleComm
         public string EfProviderPackage => DbProviderInfo.Package(DbProvider);
         public string EfProviderVersion => DbProviderInfo.Version(DbProvider);
         public string UseDbMethod => DbProviderInfo.UseMethod(DbProvider);
-        public string ConnectionString => DbProviderInfo.ConnectionString(DbProvider, "TenantLifecycle");
+        public string ConnectionString => DbProviderInfo.ConnectionString(DbProvider, "TenantLifecycle", DatabaseScope);
     }
 
     private void Write<T>(string template, T model, string path, List<string> written, ModuleDiscovery.AppInventory app)

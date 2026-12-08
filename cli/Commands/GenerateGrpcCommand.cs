@@ -48,7 +48,11 @@ internal sealed partial class GenerateGrpcCommand : Command<GenerateGrpcCommand.
             ?? throw new InvalidOperationException("No .slnx file found in the current directory tree. Run this command from within a Modulus application.");
 
         var module = FindModule(app.Modules, s.Entity, s.Module);
-        var bffs = SelectBffs(app.Bffs, s.Bff);
+        // Inside a service (src/Services/{Name}) --bff names the main app's BFFs, which reach this service by its name.
+        var reaching = BffApiClients.Reaching(app.SolutionDir).ToList();
+        var bffs = SelectBffs(reaching.Select(r => r.Bff).ToList(), s.Bff);
+        var ownService = reaching.FirstOrDefault().Service;
+        var grpcPort = GrpcWiring.DevelopmentGrpcPortFor(GrpcWiring.ReadLaunchPort(Path.GetDirectoryName(app.ApiProjectPath)!) ?? 5180);
         var plural = CodeGen.Pluralize(s.Entity);
         var presDir = CodeGen.LayerDir(module.Directory, module.Namespace, "Presentation");
         var presCsproj = Path.Combine(presDir, $"{module.Namespace}.Presentation.csproj");
@@ -91,8 +95,8 @@ internal sealed partial class GenerateGrpcCommand : Command<GenerateGrpcCommand.
                 Edit(devSettings, t => GrpcWiring.EnsureIdentityIssuer(t, $"http://localhost:{port}/"), written, app);
                 hints.Add("The API listens on two endpoints now: set Identity:Issuer to its public URL outside Development, so tokens are accepted on both.");
             }
-            if (hadKestrel && !File.ReadAllText(devSettings).Contains($":{GrpcWiring.DevelopmentGrpcPort}", StringComparison.Ordinal))
-                hints.Add($"appsettings.Development.json already configures Kestrel: add an endpoint with \"Protocols\": \"Http2\" (e.g. http://localhost:{GrpcWiring.DevelopmentGrpcPort}) for gRPC over plain HTTP.");
+            if (hadKestrel && !File.ReadAllText(devSettings).Contains($":{grpcPort}", StringComparison.Ordinal))
+                hints.Add($"appsettings.Development.json already configures Kestrel: add an endpoint with \"Protocols\": \"Http2\" (e.g. http://localhost:{grpcPort}) for gRPC over plain HTTP.");
         }
 
         // ── Tests ───────────────────────────────────────────────────
@@ -103,25 +107,27 @@ internal sealed partial class GenerateGrpcCommand : Command<GenerateGrpcCommand.
         // ── BFFs ────────────────────────────────────────────────────
         foreach (var bff in bffs)
         {
-            foreach (var file in BffApiClients.EnsureModule(_templates, bff, module.Name, module.Entities))
-                written.Add($"src/Bff/{bff.ProjectName}/{file}");
+            var display = reaching.First(r => r.Bff.ProjectPath == bff.ProjectPath).Display;
+            foreach (var file in BffApiClients.EnsureModule(_templates, bff, module.Name, module.Entities, ownService))
+                written.Add($"{display}/{file}");
 
             var relative = Path.GetRelativePath(bff.Directory, presDir);
             Edit(bff.ProjectPath, t => GrpcWiring.EnsureBffProject(t, relative, module.Name), written, app);
 
-            var service = BffModuleApiModel.ServiceFor(module.Name, BffApiClients.ReadServices(bff.AppSettings));
+            var service = ownService ?? BffModuleApiModel.ServiceFor(module.Name, BffApiClients.ReadServices(bff.AppSettings));
             var registration = Path.Combine(bff.Directory, "ApiClients", "ApiClientRegistration.cs");
             if (File.Exists(registration))
             {
                 Edit(registration, t => GrpcWiring.EnsureBffRegistration(t, $"{s.Entity}Service.{s.Entity}ServiceClient", service, model.GrpcNamespace), written, app);
             }
 
-            if (service == "api" && File.Exists(bff.AppSettings))
+            // The host this command wires: the main API ("api"), or the service it runs in.
+            if (service == (ownService ?? "api") && File.Exists(bff.AppSettings))
             {
-                var grpcAddress = $"http://localhost:{GrpcWiring.DevelopmentGrpcPort}";
+                var grpcAddress = $"http://localhost:{grpcPort}";
                 Edit(bff.AppSettings, t => GrpcWiring.EnsureBffGrpcAddress(t, service, grpcAddress), written, app);
                 if (!File.ReadAllText(bff.AppSettings).Contains("\"GrpcAddress\"", StringComparison.Ordinal))
-                    hints.Add($"{bff.ProjectName}: set Bff:Services:api:GrpcAddress to the API's HTTP/2 endpoint ({grpcAddress} in Development).");
+                    hints.Add($"{bff.ProjectName}: set Bff:Services:{service}:GrpcAddress to the host's HTTP/2 endpoint ({grpcAddress} in Development).");
             }
             else
             {
@@ -136,7 +142,7 @@ internal sealed partial class GenerateGrpcCommand : Command<GenerateGrpcCommand.
             AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
         if (bffs.Count > 0)
             AnsiConsole.MarkupLine("  [grey]Inject {0}Service.{0}ServiceClient into a BFF endpoint; it carries the caller's token like the HTTP clients.[/]", s.Entity);
-        AnsiConsole.MarkupLine("  [grey]Development: gRPC listens on http://localhost:{0} (HTTP/2 only); grpcurl -plaintext localhost:{0} list[/]", GrpcWiring.DevelopmentGrpcPort);
+        AnsiConsole.MarkupLine("  [grey]Development: gRPC listens on http://localhost:{0} (HTTP/2 only); grpcurl -plaintext localhost:{0} list[/]", grpcPort);
         return 0;
     }
 

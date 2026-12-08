@@ -3,3 +3,5 @@ Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningOptions.TopUpOnStar
 Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningOptions.TopUpOnStartup.set -> void
 Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningExtensions
 static Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningExtensions.TopUpCompanyGrantsAsync(this System.IServiceProvider! services, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningOptions.TopUpInterval.get -> System.TimeSpan?
+Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningOptions.TopUpInterval.set -> void

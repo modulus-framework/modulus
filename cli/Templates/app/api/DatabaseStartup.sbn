@@ -1,12 +1,12 @@
 using Modulus.EntityFrameworkCore.Extensions;
-{{ if example_permission }}using Modulus.Authorization.EntityFrameworkCore;
+{{ if authorization_store }}using Modulus.Authorization.EntityFrameworkCore;
 {{ end }}{{ if auth == "openiddict" }}using {{ identity_namespace }}.Infrastructure;
-{{ end }}{{ if multi_tenancy || example_permission }}using Modulus.Core.Abstractions;
+{{ end }}{{ if multi_tenancy || authorization_store }}using Modulus.Core.Abstractions;
 using Modulus.Core.Abstractions.Tenancy;
 {{ end }}{{ if multi_tenancy }}using Modulus.MultiTenancy;
 using Modulus.MultiTenancy.EntityFrameworkCore;
 using {{ tenancy_namespace }}.Infrastructure;
-{{ end }}{{ if multi_tenancy }}{{ if example_permission }}using Microsoft.Extensions.Configuration;
+{{ end }}{{ if multi_tenancy }}{{ if authorization_store }}using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Modulus.Authorization.Grants;
 {{ end }}{{ end }}
@@ -28,37 +28,41 @@ internal static class DatabaseStartup
     /// </remarks>
     public static async Task InitializeApiAsync(this WebApplication app)
     {
-{{ if example_permission }}        // The permission grants have their own database (the Authorization connection), shared with the provisioning host.
+{{ if authorization_store }}        // The permission grants have their own database (the Authorization connection), shared with the provisioning host.
         await app.Services.MigrateAuthorizationStoreAsync(ensureCreatedIfNoMigrations: !app.Environment.IsProduction());
-{{ end }}{{ if multi_tenancy }}        // The tenant store (companies, memberships) is not a module context: it is migrated on its own, first.
+{{ end }}{{ if multi_tenancy }}{{ if shared_tenant_store }}        // The companies and memberships are the main API's: its tenant store (ConnectionStrings:Tenancy) is migrated there, not here.
+        // Tenancy:SharedStore is false only in Testing, where the test database is this host's own.
+        if (!app.Configuration.GetValue("Tenancy:SharedStore", true))
+            await app.Services.MigrateTenantStoreAsync(ensureCreatedIfNoMigrations: !app.Environment.IsProduction());
+{{ else }}        // The tenant store (companies, memberships) is not a module context: it is migrated on its own, first.
         await app.Services.MigrateTenantStoreAsync(ensureCreatedIfNoMigrations: !app.Environment.IsProduction());
-{{ end }}        // Replicas take turns on the migration lock (IDistributedLock). Set Database:MigrateOnStartup to false when a migrator job
+{{ end }}{{ end }}        // Replicas take turns on the migration lock (IDistributedLock). Set Database:MigrateOnStartup to false when a migrator job
         // applies the schema instead, so the replicas never migrate.
         if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
             await app.Services.MigrateModulusDatabasesAsync(
                 app.Environment.IsProduction()
                     ? DatabaseInitializationMode.Migrate
                     : DatabaseInitializationMode.MigrateOrCreate);
-{{ if example_permission }}
+{{ if authorization_store }}
         // The first-boot grants (AddPermissionGrants), written once into the empty grant store.
         await app.Services.SeedPermissionGrantsAsync();
 {{ end }}{{ if auth == "openiddict" }}
         // Roles, and the first administrator where that is safe (see IdentitySeeding).
         await app.Services.SeedIdentityAsync(app.Environment);
-{{ if example_permission }}        // The platform operator's host-level grants (the operator routes run in the host context). Added on every start, never removed.
+{{ if authorization_store }}        // The platform operator's host-level grants (the operator routes run in the host context). Added on every start, never removed.
         await app.Services.SeedPlatformOperatorGrantsAsync();
-{{ end }}{{ end }}{{ if multi_tenancy }}
+{{ end }}{{ end }}{{ if multi_tenancy }}{{ if !shared_tenant_store }}
         // The default company and the administrators' memberships in it (see TenancySeeding).
         await app.Services.SeedTenancyAsync(app.Environment);
-{{ if multi_tenancy }}        await app.Services.SeedCompanyGrantsAsync(app.Configuration);
-{{ if example_permission }}
+{{ end }}{{ if multi_tenancy }}        await app.Services.SeedCompanyGrantsAsync(app.Configuration);
+{{ if authorization_store }}
         // Companies created before a module or permission was added keep the grants they have, so each start gives every company the baseline
         // grants it lacks (CompanyProvisioning:Grants). It only adds: an administrator's own allows and denies stay. Turn it off with
         // CompanyProvisioning:TopUpOnStartup=false on replicas when a migrator job or an operator runs it instead.
         await app.Services.TopUpCompanyGrantsAsync();
 {{ end }}{{ end }}{{ end }}    }
 
-{{ if example_permission && auth == "openiddict" }}    /// <summary>
+{{ if authorization_store && auth == "openiddict" }}    /// <summary>
     /// Gives the platform operator role its host-level grants: the permissions of the operator routes (integration clients), which run
     /// in the host context. Each start adds what is missing; nothing is removed. Only holders of the role get them.
     /// </summary>
@@ -71,7 +75,7 @@ internal static class DatabaseStartup
             .GrantToRoleAsync("PlatformOperator", ["identity:integration-clients:manage"], CancellationToken.None);
     }
 
-{{ end }}{{ if multi_tenancy && example_permission }}    /// <summary>
+{{ end }}{{ if multi_tenancy && authorization_store }}    /// <summary>
     /// Applies the operator's configured grants for one company (<c>Authorization:CompanyBootstrap:{slug}:{role}</c>): the first grants
     /// of its administrators. The company baseline (CompanyProvisioning:Grants) cannot carry a Critical permission, so this is the
     /// explicit, operator-owned way to give one. It only adds, every permission must be registered, and it runs on every start.
@@ -117,7 +121,7 @@ internal static class DatabaseStartup
         // Without the authorization stores there are no grants to give; the company then has none, as before.
         if (provider.GetService<ICompanyProvisioner>() is { } provisioner)
             await provisioner.ProvisionAsync(tenant, CancellationToken.None);
-{{ if example_permission }}
+{{ if authorization_store }}
         await ApplyCompanyBootstrapAsync(provider, configuration, tenant);
 {{ end }}    }
 {{ end }}}

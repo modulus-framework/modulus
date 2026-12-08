@@ -41,7 +41,10 @@ internal static class SolutionHelper
     /// folder that matches its module/kernel directory (creating the folder as a
     /// top-level sibling if needed).  Idempotent.
     /// </summary>
-    public static void AddProject(string slnxPath, string projectRelativePath)
+    public static void AddProject(string slnxPath, string projectRelativePath) => AddProject(slnxPath, projectRelativePath, folderKey: null);
+
+    /// <summary>Adds a project under the top-level folder <paramref name="folderKey"/> (e.g. <c>src/Services/Catalog</c>), else as above.</summary>
+    public static void AddProject(string slnxPath, string projectRelativePath, string? folderKey)
     {
         var normalized = projectRelativePath.Replace('\\', '/');
         var content = File.ReadAllText(slnxPath);
@@ -56,7 +59,10 @@ internal static class SolutionHelper
                 StringComparison.OrdinalIgnoreCase));
         if (alreadyPresent) return;
 
-        AddProjectElement(doc.Root!, normalized);
+        if (folderKey is null)
+            AddProjectElement(doc.Root!, normalized);
+        else
+            EnsureTopLevelFolder(doc.Root!, folderKey).Add(new XElement("Project", new XAttribute("Path", normalized)));
         Ux.WriteFile(slnxPath, doc.ToString() + "\n");
     }
 

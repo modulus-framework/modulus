@@ -11,7 +11,7 @@ internal static class FrameworkVersion
     // generated apps pin Modulus.* packages at this version.
     // MODULUS_FRAMEWORK_VERSION points generated apps at another build, e.g. a local pack (2.0.0-dev.<sha>).
     public static string Current { get; } =
-        Environment.GetEnvironmentVariable("MODULUS_FRAMEWORK_VERSION") is { Length: > 0 } v ? v : "3.1.0";
+        Environment.GetEnvironmentVariable("MODULUS_FRAMEWORK_VERSION") is { Length: > 0 } v ? v : "3.2.0";
 
     // Keep in sync with Microsoft.Extensions.Telemetry.Abstractions in Directory.Packages.props: every project of a generated
     // app references it so classified [LoggerMessage] parameters are redacted (RedactionTemplateTests checks it).
@@ -55,9 +55,10 @@ internal static class DbProviderInfo
     /// A per-module connection string (e.g. <c>Data Source=catalog.db</c>).
     /// Each module gets its own database so <c>EnsureCreated</c> works per-context.
     /// </summary>
-    public static string ConnectionString(string provider, string moduleName)
+    public static string ConnectionString(string provider, string moduleName, string? scope = null)
     {
-        var db = moduleName.ToLowerInvariant();
+        // A service's databases carry its name (modulus_catalog_authorization), so they never meet the main app's on one server.
+        var db = (string.IsNullOrEmpty(scope) ? "" : scope + "_") + moduleName.ToLowerInvariant();
         return provider switch
         {
             "SqlServer" => $"Server=localhost;Database=modulus_{db};Trusted_Connection=True;TrustServerCertificate=True",
@@ -66,6 +67,12 @@ internal static class DbProviderInfo
             _ => $"Data Source={db}.db",
         };
     }
+
+    /// <summary>The database scope of the app at <paramref name="solutionDir"/>: a service's lower-case name, else null.</summary>
+    public static string? ScopeOf(string? solutionDir)
+        => solutionDir is not null && Commands.AddServiceCommand.IsServiceFolder(solutionDir)
+            ? Path.GetFileName(Path.GetFullPath(solutionDir).TrimEnd(Path.DirectorySeparatorChar)).ToLowerInvariant()
+            : null;
 
     /// <summary>
     /// The dbsh provider id for an EF provider name (dbsh uses lower-case
@@ -85,6 +92,9 @@ internal static class DbProviderInfo
 /// </summary>
 internal sealed class AppModel
 {
+    /// <summary>The scope of the app's database names: a service's name (see <c>DbProviderInfo.ScopeOf</c>), else null.</summary>
+    public string? DatabaseScope { get; set; }
+
     /// <summary>Full root namespace, e.g. "MyCompany.MyApp".</summary>
     public string RootNamespace { get; set; } = "";
 
@@ -155,7 +165,7 @@ internal sealed class AppModel
     public string IdentityNamespace => $"{RootNamespace}.Modules.Identity";
 
     /// <summary>Connection string for the identity database (its own database, like every module).</summary>
-    public string IdentityConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Identity");
+    public string IdentityConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Identity", DatabaseScope);
 
     /// <summary>
     /// Company = tenant (<c>--multi-tenancy</c>): tenant resolution with membership, the tenant store module
@@ -168,13 +178,13 @@ internal sealed class AppModel
     public string TenancyNamespace => $"{RootNamespace}.Modules.Tenancy";
 
     /// <summary>Connection string for the tenant store (companies and memberships).</summary>
-    public string TenancyConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Tenancy");
+    public string TenancyConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Tenancy", DatabaseScope);
 
     /// <summary>
     /// Connection string for the authorization store (the durable permission grants of an <c>Admin</c>-role host). The provisioning
     /// host reads the same database, so its grants are the API's grants.
     /// </summary>
-    public string AuthorizationConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Authorization");
+    public string AuthorizationConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Authorization", DatabaseScope);
 
     /// <summary>
     /// Namespace of the application's authorization store module (<c>{Root}.Modules.Authorization</c>): its own context, design-time
@@ -196,6 +206,13 @@ internal sealed class AppModel
     /// <summary>C# namespace for the external provider's Add method (empty when N/A).</summary>
     public string ExternalProviderNamespace =>
         UseExternalProvider ? AuthProviders.Find(Auth)?.Namespace ?? "" : "";
+
+    /// <summary>Config key path, e.g. "Identity:ExternalProviders:Keycloak" (empty when N/A).</summary>
+    public string ExternalBearerProvider =>
+        UseExternalProvider && AuthProviders.Find(Auth) is { } provider ? AuthProviders.BearerProviderName(provider) ?? "" : "";
+
+    /// <summary>The issuer a <c>--auth modulus</c> host trusts (the issuing API's address); set by <c>modulus add-service</c>.</summary>
+    public string ModulusAuthority { get; set; } = "http://localhost:5180/";
 
     /// <summary>Config key path, e.g. "Identity:ExternalProviders:Keycloak" (empty when N/A).</summary>
     public string ExternalProviderConfigKey =>
@@ -224,7 +241,7 @@ internal sealed class AppModel
 
     /// <summary>Connection string for the example module (per-module DB).</summary>
     public string ConnectionString =>
-        DbProviderInfo.ConnectionString(DbProvider, ExampleModule);
+        DbProviderInfo.ConnectionString(DbProvider, ExampleModule, DatabaseScope);
 
     /// <summary>
     /// REST route for the example entity (e.g. "products"). Must match the
@@ -235,10 +252,9 @@ internal sealed class AppModel
         CodeGen.Pluralize(ExampleEntity).ToLowerInvariant();
 
     // ── Module-level aliases ───────────────────────────────────────
-    // The ui/* module templates (CrudIndexPageModel.Http, ModuleApiClient, ...)
-    // are rendered against ModuleModel by `generate-crud`, with variables like
-    // `module_name` / `module_namespace` / `entity_name` / `route_name`. At
-    // `modulus app` time the app model renders the same templates for the
+    // Module templates are rendered against ModuleModel by `generate-crud`, with
+    // variables like `module_name` / `module_namespace` / `entity_name` /
+    // `route_name`. At `modulus app` time the app model renders templates for the
     // example module — these aliases supply the same names.
 
     /// <summary>Alias of <see cref="ExampleModule"/>: the module-level template variable name.</summary>
@@ -278,7 +294,25 @@ internal sealed class AppModel
     /// True when the API host calls <c>AddModulusAuthorization</c> only for its fallback policy (endpoints closed by default):
     /// the guard is on and no example permission already registers it.
     /// </summary>
-    public bool NeedsFallbackAuthorization => UseSecurityGuard && ExamplePermission is null;
+    public bool NeedsFallbackAuthorization => UseSecurityGuard && !AuthorizationStore;
+
+    /// <summary>
+    /// True when the app gets its own durable authorization store (the Authorization module: grants, scoped grants, approval limits,
+    /// assignments, organization, entitlements) and the authorization administration API: every host with a sign-in, and a host whose
+    /// example module needs a permission. Without it those stores live in memory and an administrator's changes are lost on restart.
+    /// </summary>
+    public bool AuthorizationStore => UseSecurityGuard || ExamplePermission is not null;
+
+    /// <summary>
+    /// The framework stores this app keeps in memory on purpose, listed under <c>Security:InMemoryStores:Allow</c>; any other store
+    /// still in memory outside Development stops the app (<c>Mode: Fail</c>). The Idempotency-Key store is in memory only on a single
+    /// node (no Redis); settings are durable only in the tenant store, so a single-company app keeps code-defined settings in memory.
+    /// </summary>
+    public IReadOnlyList<string> InMemoryStoreAllow =>
+    [
+        .. EnableIdempotency && !UseRedisCache ? new[] { "IIdempotencyStore" } : [],
+        .. MultiTenancy ? [] : new[] { "ISettingStore" },
+    ];
 
     /// <summary>BFF clients to generate (<c>--bff web,mobile,partner</c>), each its own project under <c>src/Bff</c>.</summary>
     public IReadOnlyList<string> Bff { get; set; } = [];
@@ -290,10 +324,20 @@ internal sealed class AppModel
     public IReadOnlyList<BffServiceModel> BffServices { get; set; } = [];
 
     /// <summary>
-    /// True when a BFF validates bearer tokens itself (mobile, partner): the local token server then issues signed,
-    /// unencrypted JWT access tokens (<c>Identity:EncryptAccessTokens=false</c>) so they can be checked against its JWKS.
+    /// True when a BFF (mobile, partner) or a service (<c>--services</c>) validates bearer tokens itself: the local token server
+    /// then issues signed, unencrypted JWT access tokens (<c>Identity:EncryptAccessTokens=false</c>) so they can be checked against its JWKS.
     /// </summary>
-    public bool HasBearerBff => Bff.Any(c => c is "mobile" or "partner");
+    public bool HasBearerBff => Bff.Any(c => c is "mobile" or "partner") || BffServices.Count > 0;
+
+    /// <summary>
+    /// A service of a multi-company app (<c>modulus add-service</c>): its companies and memberships are the main API's, read from that
+    /// API's tenant store database (<c>ConnectionStrings:Tenancy</c>), which this host neither migrates nor seeds (except in Testing,
+    /// where <c>Tenancy:SharedStore</c> is false and the test database is its own).
+    /// </summary>
+    public bool SharedTenantStore { get; set; }
+
+    /// <summary>The API host's HTTP port in Development (<c>launchSettings.json</c>): 5180, a service's own (5201+).</summary>
+    public int ApiPort { get; set; } = 5180;
 
     /// <summary>True when a partner BFF exists: the token server then allows the client-credentials grant.</summary>
     public bool HasPartnerBff => Bff.Contains("partner");
@@ -426,6 +470,9 @@ internal sealed class AppModel
 /// </remarks>
 internal sealed class ModuleModel
 {
+    /// <summary>The scope of the module's database name: a service's name, else null.</summary>
+    public string? DatabaseScope { get; set; }
+
     public string RootNamespace { get; set; } = "";
     public string ModuleName { get; set; } = "";        // "Catalog"
     public string ModuleNamespace { get; set; } = "";   // "MyApp.Modules.Catalog"
@@ -471,7 +518,7 @@ internal sealed class ModuleModel
 
     /// <summary>Per-module connection string (fallback if not in appsettings).</summary>
     public string ConnectionString =>
-        DbProviderInfo.ConnectionString(DbProvider, ModuleName);
+        DbProviderInfo.ConnectionString(DbProvider, ModuleName, DatabaseScope);
 
     // ── Migration engine ───────────────────────────────────────────
     /// <summary>

@@ -6,7 +6,8 @@ using Modulus.AspNetCore.DataProtection;
 using Modulus.AspNetCore.Extensions;
 using Modulus.AspNetCore.FeatureFlags;
 using Modulus.AspNetCore.Idempotency;
-using Modulus.AspNetCore.Logging;
+{{ if use_redis_cache && enable_idempotency }}using Modulus.AspNetCore.Redis.Idempotency;
+{{ end }}using Modulus.AspNetCore.Logging;
 using Modulus.AspNetCore.RateLimiting;
 using Modulus.AspNetCore.Security;
 {{ if use_s3_storage }}using Modulus.Storage;
@@ -76,6 +77,14 @@ internal static class CoreServicesSetup
         // ([InvalidatesCache] on commands). Settings live under "Caching:Fusion".
 {{ if use_redis_cache }}        // Redis is the shared L2 and the backplane that keeps every replica's L1 in sync.
         builder.Services.AddRedisFusionCache(builder.Configuration);
+        // Replicas also share, on the same Redis connection, the migration lock (so replicas starting together never migrate at
+        // once) and the Idempotency-Key store (so a retry that reaches another replica is replayed, not run again). Both need
+        // Redis to be reachable; Development and Testing turn them off (Caching:Redis:SharedCoordination) so they run without it.
+        if (builder.Configuration.GetValue("Caching:Redis:SharedCoordination", true))
+        {
+            builder.Services.AddRedisDistributedLock();
+{{ if enable_idempotency }}            builder.Services.AddRedisIdempotencyStore();
+{{ end }}        }
 {{ else }}        // Single node: L1 only. Re-run with '--caching redis' (or call AddRedisFusionCache from Modulus.Caching.Redis)
         // once you run more than one replica.
         builder.Services.AddModulusFusionCache(builder.Configuration);

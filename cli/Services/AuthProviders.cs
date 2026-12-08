@@ -152,7 +152,35 @@ internal static class AuthProviders
                 }
               }
             """),
+        new("modulus", "Another Modulus API (its token server)",
+            null,
+            "Modulus.Identity.ExternalProviders",
+            "Identity:ExternalProviders:Modulus",
+            """
+              "Identity": {
+                "ExternalProviders": {
+                  "Modulus": {
+                    "Authority": "http://localhost:5180/"
+                  }
+                }
+              }
+            """),
     ];
+
+    /// <summary>
+    /// The provider a host wires, from its source: the token server (<c>AddModulusOpenIddict(</c>), the bearer validation of an
+    /// external provider (<c>ExternalBearerProvider.Keycloak</c>, ...), or the sign-in adapter an older host called (<c>AddKeycloak(</c>).
+    /// </summary>
+    internal static ProviderInfo? Detect(string program) =>
+        All.FirstOrDefault(p =>
+            (p.AddMethod is { } method && program.Contains(method + "(", StringComparison.Ordinal))
+            || (BearerProviderName(p) is { } name && program.Contains("ExternalBearerProvider." + name, StringComparison.Ordinal)));
+
+    /// <summary>The <c>ExternalBearerProvider</c> member of an external provider (the last segment of its settings key), else null.</summary>
+    internal static string? BearerProviderName(ProviderInfo provider) =>
+        provider.ConfigKey is { } key && key.StartsWith("Identity:ExternalProviders:", StringComparison.Ordinal)
+            ? key["Identity:ExternalProviders:".Length..]
+            : null;
 
     /// <summary>Display labels for the interactive selection menu.</summary>
     internal static string[] DisplayChoices =>
@@ -171,5 +199,5 @@ internal static class AuthProviders
 
     /// <summary>True for the external identity providers (not none, not openiddict).</summary>
     internal static bool IsExternalProvider(string auth) =>
-        auth is "auth0" or "authentik" or "casdoor" or "azuread" or "duende" or "keycloak" or "okta";
+        auth is "auth0" or "authentik" or "casdoor" or "azuread" or "duende" or "keycloak" or "okta" or "modulus";
 }

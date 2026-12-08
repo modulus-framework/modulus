@@ -61,7 +61,7 @@ internal sealed class DescribeCommand : Command<DescribeCommand.Settings>
                 .ToList(),
             Bffs: app.Bffs.Select(b => new BffDescription(b.Client, Relative(app, b.ProjectPath))).ToList(),
             Features: new FeatureDescription(
-                Auth: AuthProviders.All.FirstOrDefault(p => p.AddMethod is not null && program.Contains(p.AddMethod + "(", StringComparison.Ordinal))?.Key ?? "none",
+                Auth: AuthProviders.Detect(program)?.Key ?? "none",
                 MultiTenancy: program.Contains("AddMultiTenancy(", StringComparison.Ordinal),
                 Permissions: ApiPermissions.HasAdminRole(program),
                 Grpc: program.Contains("AddModulusGrpc(", StringComparison.Ordinal),

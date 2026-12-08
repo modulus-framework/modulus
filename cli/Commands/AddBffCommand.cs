@@ -128,6 +128,5 @@ internal sealed class AddBffCommand : Command<AddBffCommand.Settings>
 
     /// <summary>The auth provider the API host wires (<c>AddModulusOpenIddict</c>, <c>AddKeycloak</c>, ...), else <c>none</c>.</summary>
     internal static string DetectAuth(string program)
-        => AuthProviders.All.FirstOrDefault(p => p.AddMethod is { } method && program.Contains(method + "(", StringComparison.Ordinal))?.Key
-           ?? "none";
+        => AuthProviders.Detect(program)?.Key ?? "none";
 }

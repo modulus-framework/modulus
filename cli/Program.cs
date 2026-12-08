@@ -34,6 +34,10 @@ public static class Program
                 .WithDescription("Add a business module to an existing application.")
                 .WithExample("add-module", "Orders");
 
+            config.AddCommand<Commands.AddServiceCommand>("add-service")
+                .WithDescription("Add a microservice (its own API, module, database and port under src/Services) that trusts the app's sign-in; every BFF routes /api/{name} to it.")
+                .WithExample("add-service", "Catalog");
+
             config.AddCommand<Commands.AddBffCommand>("add-bff")
                 .WithDescription("Add a Backend for Frontend (web, mobile or partner) to an existing application.")
                 .WithExample("add-bff", "mobile");

@@ -18,6 +18,12 @@ internal static partial class GrpcWiring
     /// </summary>
     public const int DevelopmentGrpcPort = 5189;
 
+    /// <summary>
+    /// The development gRPC port of the host listening on <paramref name="httpPort"/>: 5189 beside the main API's 5180, else the HTTP
+    /// port plus 100 (a service on 5201 serves gRPC on 5301), so no two hosts of one app share a gRPC port.
+    /// </summary>
+    public static int DevelopmentGrpcPortFor(int httpPort) => httpPort == 5180 ? DevelopmentGrpcPort : httpPort + 100;
+
     public static string GrpcToolsVersion => ThirdPartyPackages.GetRecommendedVersion("Grpc.Tools")!;
 
     /// <summary>The Presentation project compiles every <c>Protos/**/*.proto</c> to server stubs and clients, and references Modulus.Grpc.</summary>
@@ -94,7 +100,7 @@ internal static partial class GrpcWiring
             [
                 "\"Endpoints\": {",
                 $"  \"Http\": {{ \"Url\": \"http://localhost:{httpPort}\" }},",
-                $"  \"Grpc\": {{ \"Url\": \"http://localhost:{DevelopmentGrpcPort}\", \"Protocols\": \"Http2\" }}",
+                $"  \"Grpc\": {{ \"Url\": \"http://localhost:{DevelopmentGrpcPortFor(httpPort)}\", \"Protocols\": \"Http2\" }}",
                 "}",
             ]);
         }

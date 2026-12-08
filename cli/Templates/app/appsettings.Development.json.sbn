@@ -12,7 +12,12 @@
       "Enabled": true,
       "RelyingPartyId": "localhost",
       "RelyingPartyName": "{{ app_name }}",
-      "Origins": [ "http://localhost:5180" ]
+      "Origins": [ "http://localhost:{{ api_port }}" ]
+    }
+  }{{ end }}{{ if use_redis_cache }},
+  "Caching": {
+    "Redis": {
+      "SharedCoordination": false
     }
   }{{ end }}
 }

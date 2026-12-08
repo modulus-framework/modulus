@@ -78,6 +78,7 @@ internal static class BffClients
         "duende" => "Duende",
         "authentik" => "Authentik",
         "casdoor" => "Casdoor",
+        "modulus" => "OpenIddict",
         _ => "Generic",
     };
 
@@ -95,6 +96,7 @@ internal static class BffClients
         "duende" => "https://localhost:5001",
         "authentik" => $"https://authentik.example.com/application/o/{appNameLower}/",
         "casdoor" => "https://door.example.com",
+        "modulus" => ApiBaseUrl,
         _ => "",
     };
 }

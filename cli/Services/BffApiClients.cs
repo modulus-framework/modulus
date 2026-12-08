@@ -91,18 +91,49 @@ internal static partial class BffApiClients
     }
 
     /// <summary>
+    /// The BFFs that reach the app at <paramref name="solutionDir"/>, each with the path prefix to report its files under and the
+    /// upstream service its typed clients use: the app's own BFFs (service from the module name), or, for a service, the main app's.
+    /// </summary>
+    public static IEnumerable<(BffProject Bff, string Display, string? Service)> Reaching(string solutionDir)
+    {
+        if (!Commands.AddServiceCommand.IsServiceFolder(solutionDir))
+        {
+            foreach (var bff in Discover(solutionDir))
+                yield return (bff, $"src/Bff/{bff.ProjectName}", null);
+            yield break;
+        }
+
+        var full = Path.GetFullPath(solutionDir).TrimEnd(Path.DirectorySeparatorChar);
+        var root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(full)!)!)!;
+        var service = Path.GetFileName(full).ToLowerInvariant();
+        foreach (var bff in Discover(root))
+            yield return (bff, Path.GetRelativePath(solutionDir, bff.Directory).Replace('\\', '/'), service);
+    }
+
+    /// <summary>
     /// Makes sure <paramref name="bff"/> has <paramref name="module"/>'s typed client with the methods of every entity in
     /// <paramref name="entities"/>, registered, and that <c>Program.cs</c> calls <c>AddModuleApiClients()</c>. Existing methods
     /// and registrations are left alone. Returns the files written (relative to the BFF directory).
     /// </summary>
-    public static IReadOnlyList<string> EnsureModule(TemplateEngine templates, BffProject bff, string module, IReadOnlyList<string> entities)
+    public static IReadOnlyList<string> EnsureModule(TemplateEngine templates, BffProject bff, string module, IReadOnlyList<string> entities, string? service = null)
     {
         var changed = new List<string>();
+        var registrationFile = Path.Combine(bff.Directory, "ApiClients", "ApiClientRegistration.cs");
+        if (service is not null && File.Exists(registrationFile)
+            && Regex.Match(File.ReadAllText(registrationFile), $@"AddBffApiClient<{Regex.Escape(module)}Api>\(""([^""]+)""\)") is { Success: true } bound
+            && bound.Groups[1].Value != service)
+        {
+            // The BFF already has a client of that name for another host: adding this service's methods to it would call the wrong one.
+            changed.Add($"ApiClients/{module}Api.cs (skipped: it calls the '{bound.Groups[1].Value}' service; a module named {module} lives there too)");
+            return changed;
+        }
+
         var model = new BffModuleApiModel
         {
             ProjectName = bff.ProjectName,
             ModuleName = module,
-            Service = BffModuleApiModel.ServiceFor(module, ReadServices(bff.AppSettings)),
+            // A module of a service (src/Services/{Name}) is reached through that service, whatever the module is called.
+            Service = service ?? BffModuleApiModel.ServiceFor(module, ReadServices(bff.AppSettings)),
             Entities = entities,
         };
 

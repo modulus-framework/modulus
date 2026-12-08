@@ -75,7 +75,7 @@ public sealed class MultiTenancyTemplateTests
 
         _engine.Render("app/api/DatabaseStartup", Model(multiTenancy: false)).Should().NotContain("TopUpCompanyGrantsAsync");
         _engine.Render("app/api/DatabaseStartup", new AppModel { RootNamespace = "Shop", AppName = "Shop", Auth = "openiddict", MultiTenancy = true, NoExample = true })
-            .Should().NotContain("TopUpCompanyGrantsAsync", "without the example there is no authorization store");
+            .Should().Contain("TopUpCompanyGrantsAsync", "every host with a sign-in has the authorization store, example module or not");
     }
 
     [Fact]

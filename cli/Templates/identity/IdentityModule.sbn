@@ -13,8 +13,8 @@ namespace {{ identity_namespace }}.Infrastructure;
 /// Composition root for the identity backend: ASP.NET Core Identity on
 /// <see cref="AppIdentityDbContext"/>, the OpenIddict token store, and the framework's token
 /// endpoint (<c>/connect/token</c>) and account endpoints (<c>/account/*</c>). It gives the API
-/// a way to sign in, so external clients (mobile, desktop, other systems) can call it with a
-/// bearer token, and the web UI (when there is one) a user store.
+/// a way to sign in, so clients (web, mobile, desktop, other systems) can call it with a
+/// bearer token.
 /// </summary>
 /// <remarks>
 /// The OpenIddict server itself is registered in Program.cs (<c>AddModulusOpenIddict</c>), where

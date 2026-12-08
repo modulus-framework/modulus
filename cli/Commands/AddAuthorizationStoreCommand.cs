@@ -43,7 +43,7 @@ internal sealed class AddAuthorizationStoreCommand : Command<AddAuthorizationSto
                 "This host registers no authorization store (generated with --no-example, or not an API host), so there is nothing to move.");
 
         var provider = app.Modules.Select(m => m.DatabaseProvider).FirstOrDefault(p => NewAppCommand.KnownProviders.Contains(p)) ?? "SQLite";
-        var model = new AuthorizationStoreModel { RootNamespace = app.RootNamespace, DbProvider = provider, TargetFramework = AppFramework.Resolve(app.ProgramCsPath) };
+        var model = new AuthorizationStoreModel { RootNamespace = app.RootNamespace, DbProvider = provider, DatabaseScope = DbProviderInfo.ScopeOf(app.SolutionDir), TargetFramework = AppFramework.Resolve(app.ProgramCsPath) };
         var written = new List<string>();
         var hints = new List<string>();
 
@@ -77,6 +77,8 @@ internal sealed class AddAuthorizationStoreCommand : Command<AddAuthorizationSto
 
     internal sealed class AuthorizationStoreModel
     {
+        public string? DatabaseScope { get; init; }
+
         public string RootNamespace { get; init; } = "";
         public string DbProvider { get; init; } = "SQLite";
         public string TargetFramework { get; init; } = AppFramework.Default;
@@ -85,7 +87,7 @@ internal sealed class AddAuthorizationStoreCommand : Command<AddAuthorizationSto
         public string EfProviderPackage => DbProviderInfo.Package(DbProvider);
         public string EfProviderVersion => DbProviderInfo.Version(DbProvider);
         public string UseDbMethod => DbProviderInfo.UseMethod(DbProvider);
-        public string AuthorizationConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Authorization");
+        public string AuthorizationConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Authorization", DatabaseScope);
     }
 
     private void Write(string template, AuthorizationStoreModel model, string path, List<string> written, ModuleDiscovery.AppInventory app)

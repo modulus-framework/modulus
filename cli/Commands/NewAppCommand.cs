@@ -26,7 +26,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         [CommandOption("--framework")]
         public string? Framework { get; init; }
 
-        [Description("Auth provider: none, openiddict, auth0, authentik, casdoor, azuread, duende, keycloak, okta. Omit to be prompted.")]
+        [Description("Auth provider: none, openiddict, auth0, authentik, casdoor, azuread, duende, keycloak, okta, or modulus (another Modulus API's token server). Omit to be prompted.")]
         [CommandOption("--auth")]
         public string? Auth { get; init; }
 
@@ -106,7 +106,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         [CommandOption("--bff")]
         public string? Bff { get; init; }
 
-        [Description("Microservices: upstream services the BFFs call besides the API host, named after their modules (catalog=http://localhost:5201,orders). A name without an address is resolved through service discovery (https+http://orders). Needs --bff.")]
+        [Description("Microservices: services to generate beside the API host (catalog,orders), each its own API under src/Services/{Name} like 'modulus add-service'. A BFF reaches a service by its address (catalog=http://host:port) or, without one, through service discovery (https+http://catalog; its local port in Development). Needs an auth server.")]
         [CommandOption("--services")]
         public string? Services { get; init; }
 
@@ -118,6 +118,15 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         [Description("Path to a local NuGet feed containing the Modulus.* packages (written as an active 'modulus-local' source in NuGet.config). Omit to leave only nuget.org configured.")]
         [CommandOption("--package-source")]
         public string? PackageSource { get; init; }
+
+        // Set by 'modulus add-service' only (not command-line options): the service's port and the issuer it trusts.
+        internal int? ApiPort { get; init; }
+
+        internal string? ModulusAuthority { get; init; }
+
+        internal bool IsService { get; init; }
+
+        internal bool SharedTenantStore { get; init; }
     }
 
     /// <summary>Valid provider choices, in selection-menu order.</summary>
@@ -149,7 +158,10 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         return CommandRunner.Run(() => ExecuteCore(ctx, s));
     }
 
-    private int ExecuteCore(CommandContext ctx, Settings s)
+    /// <summary>Creates an app without a command line (a service of <c>modulus add-service</c>).</summary>
+    internal int Create(Settings s) => ExecuteCore(null, s);
+
+    private int ExecuteCore(CommandContext? ctx, Settings s)
     {
         RefuseRetiredOptions(ctx?.Remaining.Parsed);
 
@@ -196,8 +208,8 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         if (bff.Count > 0 && auth == "none")
             throw new ArgumentException("--bff needs an auth server (--auth openiddict, keycloak, auth0, okta, azuread, duende, authentik or casdoor): a BFF authenticates its clients.");
         var bffServices = BffClients.ParseServices(s.Services);
-        if (bffServices.Count > 0 && bff.Count == 0)
-            throw new ArgumentException("--services lists the BFFs' upstream services; add --bff web,mobile,partner.");
+        if (bffServices.Count > 0)
+            AddServiceCommand.EnsureSupported(auth);
 
         // The example Catalog module is opt-in (2.0.0): --with-example includes it, --no-example is accepted for compatibility.
         // Interactive runs are asked (default: no); CI runs get no example.
@@ -264,9 +276,25 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
             Bff = bff,
             BffServices = bffServices,
             MultiTenancy = multiTenancy,
+            ApiPort = s.ApiPort ?? 5180,
+            DatabaseScope = DbProviderInfo.ScopeOf(projectDir),
+            SharedTenantStore = s.SharedTenantStore && multiTenancy,
+            ModulusAuthority = s.ModulusAuthority ?? "http://localhost:5180/",
         };
 
         Ux.Status($"Scaffolding {appName}...", () => GenerateAll(projectDir, model));
+
+        // A host with a sign-in records security events in a hash chain. Without a store module that chain lives in memory and is
+        // lost at every restart, so it gets the durable store from the start (what 'modulus add-audit-store' adds later).
+        // SQL-first (dbsh) apps author their own schema, so they keep the explicit command.
+        if (ShouldAddAuditStore(model))
+            new AddAuditStoreCommand().ExecuteCore(new AddAuditStoreCommand.Settings(), projectDir);
+
+        // Microservices: each listed service is its own API (src/Services/{Name}), like 'modulus add-service'.
+        foreach (var service in bffServices)
+            AddServiceCommand.Add(projectDir, service.Name, explicitAddress: service.Address.StartsWith("https+http://", StringComparison.Ordinal) ? null : service.Address);
+        if (s.IsService)
+            return 0;
 
         // â”€â”€ Summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         AnsiConsole.WriteLine();
@@ -341,8 +369,8 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         }
 
         // Authorization store (permission grants, organization units) on its own database, with its migrations: production
-        // cannot create the schema without them. Generated whenever the API host registers the store (the example permission).
-        if (model.ExamplePermission is not null)
+        // cannot create the schema without them. Generated for every host with a sign-in (AppModel.AuthorizationStore).
+        if (model.AuthorizationStore)
         {
             GenerateAuthorizationModule(Path.Combine(projectDir, "src", "Modules", model.AuthorizationNamespace), model);
             projects.Add(AuthorizationProjectPath(model));
@@ -362,6 +390,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
             var modDir = Path.Combine(projectDir, "src", "Modules", modNs);
             var modModel = new ModuleModel
             {
+                DatabaseScope = model.DatabaseScope,
                 RootNamespace = rootNs,
                 ModuleName = model.ExampleModule,
                 ModuleNamespace = modNs,
@@ -457,7 +486,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
             Path.Combine(apiDir, "appsettings.json"));
         _templates.RenderToFile("app/appsettings.Development.json", model,
             Path.Combine(apiDir, "appsettings.Development.json"));
-        if (model.UseOpenIddict)
+        if (model.UseOpenIddict || model.UseRedisCache || model.UseSecurityGuard)
             _templates.RenderToFile("app/appsettings.Testing.json", model,
                 Path.Combine(apiDir, "appsettings.Testing.json"));
         _templates.RenderToFile("app/launchSettings.json", model,
@@ -528,7 +557,9 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
             Path.Combine(infraDir, $"{model.TenancyNamespace}.Infrastructure.csproj"));
         _templates.RenderToFile("tenancy/TenancyModule", model, Path.Combine(infraDir, "TenancyModule.cs"));
         _templates.RenderToFile("tenancy/TenantStoreDbContextFactory", model, Path.Combine(infraDir, "TenantStoreDbContextFactory.cs"));
-        _templates.RenderToFile("tenancy/TenancySeeding", model, Path.Combine(infraDir, "TenancySeeding.cs"));
+        // A service shares the main API's companies and memberships: it seeds none (and has no local accounts to seed).
+        if (!model.SharedTenantStore)
+            _templates.RenderToFile("tenancy/TenancySeeding", model, Path.Combine(infraDir, "TenancySeeding.cs"));
     }
 
     /// <summary>
@@ -538,7 +569,8 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
     {
         if (!requested)
             return false;
-        if (auth != "openiddict")
+        // A service trusting another Modulus API (--auth modulus) shares that API's companies and memberships ('modulus add-service').
+        if (auth is not ("openiddict" or "modulus"))
             throw new ArgumentException("--multi-tenancy needs --auth openiddict: memberships are seeded for the local users (an external provider's users are not local).");
         return true;
     }
@@ -773,9 +805,13 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         };
     }
 
+    /// <summary>Whether <c>modulus app</c> adds the durable security audit store: hosts with a sign-in, EF Core migrations, a real run.</summary>
+    internal static bool ShouldAddAuditStore(AppModel model) => model.UseSecurityGuard && !model.UseDbsh && !Ux.DryRun;
+
     /// <summary>
     /// <c>--kind</c> and <c>--ui-engine</c> were removed with the UI scaffolding. The parser ignores unknown options, so a script that still
-    /// asks for a web app would silently get an API; refuse it instead. <c>--kind api</c> stays harmless.
+    /// asks for a web app (or <c>generate-crud</c> for pages) would silently get an API only; refuse it instead. <c>--kind api</c> and
+    /// <c>--ui-engine none</c> stay harmless. Used by <c>app</c> and <c>generate-crud</c>.
     /// </summary>
     internal static void RefuseRetiredOptions(ILookup<string, string?>? options)
     {

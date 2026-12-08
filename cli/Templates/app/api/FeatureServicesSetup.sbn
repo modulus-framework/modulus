@@ -17,7 +17,7 @@ internal static class FeatureServicesSetup
 {{ end }}        // The application menu (GET api/navigation/menu) for signed-in people, and the company overrides to it. Modules declare
         // their items with AddNavigationContributor<T>(). Overrides are stored as settings: multi-tenant apps keep them in the tenant store,
         // single-tenant apps in memory (lost on restart). Grant navigation:manage to administrators to change them.
-{{ if example_permission }}        // Settings administration: the registered settings, written per scope. No role is granted settings:manage by default.
+{{ if authorization_store }}        // Settings administration: the registered settings, written per scope. No role is granted settings:manage by default.
         Modulus.Settings.SettingsExtensions.AddModulusSettings(builder.Services);
         Modulus.Settings.SettingsAdministrationEndpoints.AddModulusSettingAdministration(builder.Services);
 {{ end }}{{ if auth == "openiddict" }}        // The application menu (GET api/navigation/menu) is served to every signed-in caller; modules add items with AddNavigationContributor.

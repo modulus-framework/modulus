@@ -35,6 +35,14 @@ public sealed class CompanyProvisioningOptions
     /// <see langword="false"/> on the replicas of a deployment where a migrator job or an operator runs the top-up instead.
     /// </summary>
     public bool TopUpOnStartup { get; set; } = true;
+
+    /// <summary>
+    /// How often the top-up runs again while the host is up (default <see langword="null"/>: only at startup). Set it on a host whose
+    /// companies are created elsewhere, such as a service that shares another API's tenant store: a company created after this host
+    /// started then gets the baseline grants within one interval instead of at the next restart. <see cref="TopUpOnStartup"/> set to
+    /// <see langword="false"/> turns this off too.
+    /// </summary>
+    public TimeSpan? TopUpInterval { get; set; }
 }
 
 /// <summary>

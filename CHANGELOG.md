@@ -5,9 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [CLI 4.0.0] - unreleased
+## [3.2.0] - 2026-12-08
 
-`Synvro.Modulus.Cli` only. The framework packages are unchanged: generated apps still reference 3.1.0.
+### Added
+- **`CompanyProvisioning:TopUpInterval`** (`CompanyProvisioningOptions.TopUpInterval`, default off): the company grant top-up runs again on that
+  interval while the host is up. A host whose companies are created elsewhere (a service sharing another API's tenant store) then gives a new
+  company its baseline grants within one interval instead of at the next restart. `TopUpOnStartup=false` turns it off too.
+
+### Fixed
+- **API hosts on an external identity provider crashed on their first request.** `AddKeycloak`/`AddAuth0`/... register only a browser
+  sign-in (OpenID Connect) handler; alone it was the default scheme and its own sign-in scheme, so authentication recursed until a stack
+  overflow killed the process, and no bearer token was ever validated. New `AddExternalProviderBearer(configuration, ExternalBearerProvider.X)`
+  (`Modulus.Identity.ExternalProviders`) validates the provider's JWT access tokens against its discovery document (signature, issuer,
+  lifetime, audience when `Audience` is set), makes bearer the default scheme, turns `roles`/`groups`/`realm_access.roles`/namespaced `.../roles`
+  claims into `role`, and removes the token server's `/connect/*` controllers from that host. `ExternalBearerProvider.Modulus`
+  (`Identity:ExternalProviders:Modulus:Authority`) trusts another Modulus host's token server (the services of a microservice layout).
+
+## [CLI 4.0.0] - 2026-12-08
+
+`Synvro.Modulus.Cli` only. Generated apps reference framework **3.2.0** (`AddExternalProviderBearer`, `CompanyProvisioning:TopUpInterval`).
+
+### Added
+- **`modulus add-service <Name>`**: a microservice beside the API host, at `src/Services/{Name}`. It is a Modulus app of its own: an API host,
+  a `{Name}` module (routes `/api/{name}/...`), a database, tests, and its own `.slnx`, so `generate-crud`, `migrate` and the other commands run
+  inside that folder. Its projects also join the root solution. It runs on port 5201 and up in Development, and inherits the database, caching
+  and hardening options. With the local token server, it validates that server's tokens (`--auth modulus`), and the API then issues unencrypted
+  access tokens (`Identity:EncryptAccessTokens=false`). With an external provider, it validates that provider's tokens. Every BFF routes
+  `/api/{name}` to it. A service's databases carry its name (`modulus_catalog_catalog`), so they never meet the main app's on one server.
+- **Services of multi-company (`--multi-tenancy`) apps.** The service resolves the company like the API (token `tid` or `X-Tenant-Id` with an
+  active membership) from the API's own tenant store (`ConnectionStrings:Tenancy`, a SQLite file re-based on the service's folder). It neither
+  migrates nor seeds that store (`Tenancy:SharedStore`; off in Testing), and tops up company grants every minute (`CompanyProvisioning:TopUpInterval`),
+  so a company the API creates gets the service's permissions without a restart.
+- **`generate-crud` inside a service updates the main app's BFFs**: each gets the module's typed client (`{Module}Api`) on the service
+  (`AddBffApiClient<{Module}Api>("{name}")`). A BFF that already has a client of that name for another host is left alone, with a message.
+- **`generate-grpc` gives each host its own Development gRPC port**: 5189 beside the main API's 5180, else the host's HTTP port plus 100 (a service
+  on 5201 serves gRPC on 5301). Inside a service, `--bff` names the main app's BFFs and sets `Bff:Services:{name}:GrpcAddress`.
+- **`modulus app --services catalog,orders`** now generates those services (above). Before, it only pointed the BFFs at addresses. It no
+  longer needs `--bff`, and it needs an auth server.
+- `--auth modulus`: an API host that trusts another Modulus API's token server.
 
 ### Breaking changes
 - **The CLI creates APIs only** (a modular monolith, or microservices with `--bff` and `--services`). All UI scaffolding is removed.
@@ -16,11 +51,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is no longer listed. A request for a UI (`--kind webapp+api`, `--ui-engine mvc`) fails with a message; `--kind api` and `--ui-engine none` are still accepted.
 - **`modulus describe --json`** no longer has the `kind`, `webProject` and `features.ui` fields. `modulus info` no longer shows the app kind or a Web host.
 - **`modulus doctor`** no longer checks the Web project of an existing `webapp+api` app.
-- **`modulus generate-crud`** no longer declares `--ui-engine`.
+- **`modulus generate-crud`** no longer declares `--ui-engine`, and refuses it (`--ui-engine none` is accepted) instead of ignoring it.
 - **New apps no longer get `.modulus.json`** (it only held UI settings), and `NuGet.config` has no UI package feed.
 
 ### Removed
 - Templates, services and form components that only the UI used, and six unused `.cshtml` / `.razor` form templates.
+
+### Production readiness of generated apps
+- **Every app with a sign-in gets the durable authorization store** (the `Authorization` module, its database, the authorization and settings
+  administration APIs, the production step-up rules), not only apps generated `--with-example`. Before, an app without the example module kept
+  approval limits, assignments, entitlements and organization placements in memory, and an administrator's changes were lost on restart.
+- **Every app with a sign-in gets the security audit store** (what `modulus add-audit-store` adds; still the command for SQL-first `dbsh` apps).
+  Before, the hash-chained security audit lived in memory until the command was run.
+- **`--caching redis` also shares the migration lock and the `Idempotency-Key` store across replicas** (`AddRedisDistributedLock`,
+  `AddRedisIdempotencyStore`, package `Synvro.Modulus.AspNetCore.Redis`). Before, replicas migrated unlocked and a retried POST that reached another
+  replica ran again. `Caching:Redis:SharedCoordination` (on; off in Development and Testing) lets an app run without Redis.
+- **Production refuses unexpected in-memory stores**: `Security:InMemoryStores:Mode` is `Fail`, and `Allow` lists only the stores the app keeps in
+  memory on purpose (the `Idempotency-Key` store without Redis, settings without multi-tenancy). Testing settings use `Warn`.
+- **Apps on an external identity provider start in Production.** The passkey requirement and the passkey-only privileged permissions apply to the
+  local token server (`--auth openiddict`) only; before, every external-provider app refused to start in Production. Step-up for Critical
+  permissions still applies; the provider must put `mfa` in the token's `amr` claim.
+- `appsettings.Testing.json` is generated for every app with a sign-in or Redis.
+- **External-provider hosts validate bearer tokens** (`AddExternalProviderBearer`) instead of registering the provider's browser sign-in, which
+  crashed the host on its first request (see the framework entry).
+
+### Upgrading an app generated by an earlier CLI
+- Authorization store: an app generated without `--with-example` has none; regenerate, or copy the `Authorization` module and the
+  `AddAuthorizationStore` wiring from a new app, then `modulus migrate add InitialCreate --module Authorization`.
+- Security audit store: `modulus add-audit-store`.
+- Redis apps: add `builder.Services.AddRedisDistributedLock();` and `builder.Services.AddRedisIdempotencyStore();` after `AddRedisFusionCache`.
+- External-provider apps: in `AuthenticationSetup.cs`, replace `.AddKeycloak(builder.Configuration)` (or `AddAuth0`, ...) with
+  `.AddExternalProviderBearer(builder.Configuration, ExternalBearerProvider.Keycloak)` (`using Modulus.Identity.ExternalProviders;`).
+- External-provider apps: wrap the `Identity:Passkeys` production check in `AuthenticationSetup.cs` in an `openiddict`-only condition (or remove it).
 
 ## [3.1.0] - 2026-11-22
 

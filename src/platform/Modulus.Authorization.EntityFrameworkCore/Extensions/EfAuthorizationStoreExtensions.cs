@@ -103,6 +103,8 @@ public static class EfAuthorizationStoreExtensions
         // The configured starting grants of a new company (CompanyProvisioning:Grants). Empty unless configured.
         services.AddOptions<CompanyProvisioningOptions>();
         services.TryAddScoped<ICompanyProvisioner, CompanyProvisioner>();
+        // Repeats the top-up on CompanyProvisioning:TopUpInterval (idle when unset).
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService, CompanyGrantTopUpService>());
         // Explicit parent-to-child authorities (decision 6). Read directly on every check, never cached.
         services.TryAddSingleton<ICompanyAuthorityStore, EfCompanyAuthorityStore>();
         services.TryAddSingleton(TimeProvider.System);

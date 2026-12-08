@@ -62,6 +62,7 @@ internal static class StoreModuleInstaller
             StoreCall = spec.StoreCall,
             StoreNamespace = storeNamespace,
             DbProvider = provider,
+            DatabaseScope = DbProviderInfo.ScopeOf(app.SolutionDir),
             TargetFramework = AppFramework.Resolve(app.ProgramCsPath),
         };
 
@@ -86,7 +87,7 @@ internal static class StoreModuleInstaller
         if (spec.EndpointLine is not null)
             Edit(ApiHostFiles.FeatureEndpointsFile(app.ProgramCsPath), t => EnsureEndpoint(t, spec), written, app);
 
-        var connection = DbProviderInfo.ConnectionString(provider, spec.Key);
+        var connection = DbProviderInfo.ConnectionString(provider, spec.Key, DbProviderInfo.ScopeOf(app.SolutionDir));
         Edit(Path.Combine(apiDir, "appsettings.json"), t => EnsureConnection(t, spec.Key, connection), written, app);
 
         AnsiConsole.MarkupLine("[green]✓[/] {0}", Markup.Escape(spec.Title));
@@ -170,6 +171,8 @@ internal static class StoreModuleInstaller
 
     internal sealed class StoreModel
     {
+        public string? DatabaseScope { get; init; }
+
         public string Key { get; init; } = "";
         public string Title { get; init; } = "";
         public string PackageId { get; init; } = "";
@@ -183,7 +186,7 @@ internal static class StoreModuleInstaller
         public string EfProviderPackage => DbProviderInfo.Package(DbProvider);
         public string EfProviderVersion => DbProviderInfo.Version(DbProvider);
         public string UseDbMethod => DbProviderInfo.UseMethod(DbProvider);
-        public string ConnectionString => DbProviderInfo.ConnectionString(DbProvider, Key);
+        public string ConnectionString => DbProviderInfo.ConnectionString(DbProvider, Key, DatabaseScope);
     }
 }
 

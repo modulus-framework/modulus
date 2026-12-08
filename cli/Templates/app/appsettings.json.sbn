@@ -1,7 +1,7 @@
 {
   "ConnectionStrings": {
-{{ if auth == "openiddict" }}    "Identity": "{{ identity_connection_string }}"{{ if multi_tenancy || !no_example }},{{ end }}
-{{ end }}{{ if example_permission }}    "Authorization": "{{ authorization_connection_string }}",
+{{ if auth == "openiddict" }}    "Identity": "{{ identity_connection_string }}"{{ if authorization_store || multi_tenancy || !no_example }},{{ end }}
+{{ end }}{{ if authorization_store }}    "Authorization": "{{ authorization_connection_string }}"{{ if multi_tenancy || !no_example }},{{ end }}
 {{ end }}{{ if multi_tenancy }}    "Tenancy": "{{ tenancy_connection_string }}"{{ if !no_example }},{{ end }}
 {{ end }}{{ if !no_example }}    "{{ example_module }}": "{{ connection_string }}"
 {{ end }}  },
@@ -22,7 +22,8 @@
       "EagerRefreshThreshold": 0.9
     }{{ if use_redis_cache }},
     "Redis": {
-      "ConnectionString": "localhost:6379"
+      "ConnectionString": "localhost:6379",
+      "SharedCoordination": true
     }{{ end }}
   },
 {{ if enable_correlation }}  "Correlation": {
@@ -99,7 +100,11 @@
 {{ end }}  "Security": {
     "Guard": {
       "AllowListPath": "Security/loosening-allowlist.json"
-    },
+    },{{ if use_security_guard }}
+    "InMemoryStores": {
+      "Mode": "Fail",
+      "Allow": [ {{ for store in in_memory_store_allow }}"{{ store }}"{{ if !for.last }}, {{ end }}{{ end }} ]
+    },{{ end }}
     "Redaction": {
       "Enabled": true
     }
@@ -181,6 +186,13 @@
         "ClientId": "your-client-id",
         "ClientSecret": "",
         "Scope": "openid profile email roles"
+      }
+    }
+  },
+{{ else if auth == "modulus" }}  "Identity": {
+    "ExternalProviders": {
+      "Modulus": {
+        "Authority": "{{ modulus_authority }}"
       }
     }
   },

@@ -45,6 +45,7 @@ internal sealed class AddWebhooksCommand : Command<AddWebhooksCommand.Settings>
         {
             RootNamespace = app.RootNamespace,
             DbProvider = provider,
+            DatabaseScope = DbProviderInfo.ScopeOf(app.SolutionDir),
             Events = events,
             TargetFramework = AppFramework.Resolve(app.ProgramCsPath),
             HasAdminRole = hasAdminRole,
@@ -146,6 +147,8 @@ internal sealed class AddWebhooksCommand : Command<AddWebhooksCommand.Settings>
 
     internal sealed class WebhooksModel
     {
+        public string? DatabaseScope { get; init; }
+
         public string RootNamespace { get; init; } = "";
         public string DbProvider { get; init; } = "SQLite";
         public string TargetFramework { get; init; } = AppFramework.Default;
@@ -158,7 +161,7 @@ internal sealed class AddWebhooksCommand : Command<AddWebhooksCommand.Settings>
         public string EfProviderPackage => DbProviderInfo.Package(DbProvider);
         public string EfProviderVersion => DbProviderInfo.Version(DbProvider);
         public string UseDbMethod => DbProviderInfo.UseMethod(DbProvider);
-        public string WebhooksConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Webhooks");
+        public string WebhooksConnectionString => DbProviderInfo.ConnectionString(DbProvider, "Webhooks", DatabaseScope);
     }
 
     private void Write(string template, WebhooksModel model, string path, List<string> written, ModuleDiscovery.AppInventory app)

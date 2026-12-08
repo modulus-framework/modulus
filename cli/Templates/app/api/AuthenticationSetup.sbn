@@ -2,12 +2,12 @@ using Microsoft.AspNetCore.Authentication;
 {{ if auth != "none" && auth != "openiddict" }}using Modulus.Identity.Extensions;
 {{ end }}
 {{ if auth == "openiddict" }}using Modulus.Identity.Extensions;
-{{ if example_permission }}using Modulus.Authorization.Management;
+{{ if authorization_store }}using Modulus.Authorization.Management;
 {{ end }}using OpenIddict.Validation.AspNetCore;
-{{ end }}{{ if use_external_provider }}using {{ external_provider_namespace }};
-{{ end }}{{ if example_permission || needs_fallback_authorization || auth == "openiddict" }}using Modulus.Authorization.Extensions;
+{{ end }}{{ if use_external_provider }}using Modulus.Identity.ExternalProviders;
+{{ end }}{{ if authorization_store || needs_fallback_authorization || auth == "openiddict" }}using Modulus.Authorization.Extensions;
 {{ if auth == "openiddict" }}using Modulus.Core.Abstractions;
-{{ end }}{{ end }}{{ if example_permission }}using Microsoft.EntityFrameworkCore;
+{{ end }}{{ end }}{{ if authorization_store }}using Microsoft.EntityFrameworkCore;
 using Modulus.Authorization.EntityFrameworkCore;
 using {{ authorization_namespace }}.Infrastructure;
 {{ end }}{{ if use_security_guard }}using Modulus.AspNetCore.Security.Policy;
@@ -48,20 +48,19 @@ internal static class AuthenticationSetup
             .GrantToRole("TenantOwner", Modulus.Identity.Extensions.AccountLifecycleExtensions.OrganizationPermission)
             .GrantToRole("TenantOwner", Modulus.Identity.Extensions.AccountLifecycleExtensions.OrganizationManagePermission));
 {{ end }}
-{{ else if use_external_provider }}        // External identity provider ({{ external_provider_name }}).
-        // Validates bearer tokens issued by {{ external_provider_name }} via OIDC discovery / introspection. Configure the provider
-        // details under "{{ external_provider_config_key }}" in appsettings.json. Set ClientSecret via User Secrets or env var
-        // (never committed):
-        //   dotnet user-secrets set "{{ external_provider_config_key }}:ClientSecret" "your-secret"
+{{ else if use_external_provider }}        // Users sign in at {{ external_provider_name }}; this API authenticates the bearer tokens it issues (the browser sign-in belongs
+        // to the client or a BFF): JWT validation against the provider's discovery document (signature, issuer, lifetime; audience
+        // when "Audience" is set, recommended in production), and the provider's role claims become "role". Settings:
+        // "{{ external_provider_config_key }}" in appsettings.json; secrets go in User Secrets or the environment, never the file.
         builder.Services.AddAuthentication()
-            .{{ external_provider_add_method }}(builder.Configuration);
+            .AddExternalProviderBearer(builder.Configuration, ExternalBearerProvider.{{ external_bearer_provider }});
 {{ else }}        // None is registered. Endpoints require an authenticated user by default, so until you add a scheme every API call
         // fails (500: no authentication scheme). Either register one here (e.g. builder.Services.AddAuthentication().AddJwtBearer(...)
         // and, after app.UseExceptionHandler(), app.UseAuthentication()), re-generate with --auth openiddict or an external
         // provider, or call AllowAnonymous() in an endpoint's Configure().
-{{ end }}{{ if example_permission }}
-        // The example API needs a permission, and the Admin role (seeded at startup) holds it: a signed-in caller without it gets 403.
-        // AddModulusAuthorization turns a "module:thing:action" name into a permission check, resolved from the grants of the caller's roles.
+{{ end }}{{ if authorization_store }}
+        // Endpoints declare permissions ("module:thing:action"), and the Admin role (seeded at startup) holds them: a signed-in caller
+        // without one gets 403. Every generate-crud adds its permission and the Admin grant below. AddModulusAuthorization turns a "module:thing:action" name into a permission check, resolved from the grants of the caller's roles.
         // The grants are durable: they live in the Authorization database, so an administrator can change them at run time, and the
         // provisioning host reads the same database. AddPermissionGrants is the first-boot seed only: DatabaseStartup writes it into an
         // empty store, and a store that already holds grants is never re-seeded (a revoked grant stays revoked).
@@ -69,12 +68,12 @@ internal static class AuthenticationSetup
         // D10: in production, privileged (Critical) permissions need a fresh multi-factor sign-in, and the framework's privileged
         // permissions need a passkey sign-in on top of it (phishing-resistant: hwk/swk). Development and tests keep the password sign-in.
         // Production refuses to start without passkeys: an admin could not enrol one, so every privileged operation would be refused.
-        if (builder.Environment.IsProduction() && !builder.Configuration.GetValue<bool>("Identity:Passkeys:Enabled"))
+{{ if auth == "openiddict" }}        if (builder.Environment.IsProduction() && !builder.Configuration.GetValue<bool>("Identity:Passkeys:Enabled"))
             throw new InvalidOperationException("Production needs Identity:Passkeys (RelyingPartyId and Origins): privileged permissions require a passkey sign-in.");
-        builder.Services.AddModulusAuthorization(options =>
+{{ end }}        builder.Services.AddModulusAuthorization(options =>
         {
             options.StepUp.RequireForCritical = builder.Environment.IsProduction();
-            if (builder.Environment.IsProduction())
+{{ if auth == "openiddict" }}            if (builder.Environment.IsProduction())
             {
                 options.StepUp.PhishingResistantPermissions.AddRange(
                 [
@@ -87,12 +86,14 @@ internal static class AuthenticationSetup
                     "authorization:break-glass",
                 ]);
             }
-        });
+{{ else }}            // The provider ({{ external_provider_name }}) owns sign-in, so it decides how a user proves a second factor: it must put
+            // "mfa" in the token's amr claim for privileged permissions to pass the step-up check.
+{{ end }}        });
 {{ if auth != "none" }}        builder.Services.AddGrantStorePermissionChecker();
 {{ end }}
-        builder.Services.AddPermissions("{{ example_module_lower }}", permissions => permissions.Add("{{ example_permission }}", "{{ example_permission_description }}"));
+{{ if example_permission }}        builder.Services.AddPermissions("{{ example_module_lower }}", permissions => permissions.Add("{{ example_permission }}", "{{ example_permission_description }}"));
         builder.Services.AddPermissionGrants(grants => { foreach (var role in builder.Configuration.GetSection("Authorization:AdministratorRoles").Get<string[]>() ?? ["{{ admin_role }}"]) grants.GrantToRole(role, "{{ example_permission }}"); });
-        var seededRolePermissions = builder.Configuration.GetSection("Identity:Seed:RolePermissions").Get<Dictionary<string, string[]>>() ?? [];
+{{ end }}        var seededRolePermissions = builder.Configuration.GetSection("Identity:Seed:RolePermissions").Get<Dictionary<string, string[]>>() ?? [];
         builder.Services.AddPermissionGrants(grants =>
         {
             foreach (var (role, permissions) in seededRolePermissions)

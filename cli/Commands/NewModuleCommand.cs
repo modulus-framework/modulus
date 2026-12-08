@@ -73,6 +73,7 @@ internal sealed class NewModuleCommand : Command<NewModuleCommand.Settings>
 
         var model = new ModuleModel
         {
+            DatabaseScope = DbProviderInfo.ScopeOf(outputBase),
             RootNamespace = rootNs,
             ModuleName = moduleName,
             ModuleNamespace = moduleNs,
@@ -121,7 +122,10 @@ internal sealed class NewModuleCommand : Command<NewModuleCommand.Settings>
                 // root namespace even when the solution directory name has
                 // been shortened (e.g. modulus app Contoso.Shop lives in
                 // a directory called Shop/).
-                var apiDirs = Directory.GetDirectories(srcDir, "*.Api", SearchOption.AllDirectories);
+                var services = Path.Combine(srcDir, "Services") + Path.DirectorySeparatorChar;
+                var apiDirs = Directory.GetDirectories(srcDir, "*.Api", SearchOption.AllDirectories)
+                    .Where(d => !d.StartsWith(services, StringComparison.Ordinal))
+                    .ToArray();
                 if (apiDirs.Length == 1)
                     return Path.GetFileName(apiDirs[0])[..^".Api".Length];
             }

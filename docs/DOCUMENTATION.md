@@ -2049,7 +2049,7 @@ Not built / limits: IdP-initiated SSO (unsolicited responses are refused on purp
 `IShopFloorAccountService.ImportAsync(tenantId, rows)` (`ShopFloorImportRow`: code, names, roles, optional initial PIN) creates one operator account per line and reports each (`ShopFloorImportResult`: account id, the initial PIN, or the error). A line with no PIN gets a random one of the minimum length (not a repeated digit); it is returned once for printing and stored only hashed. Every imported account has `MustChangePin` (new column on the user table): the shop-floor grant answers `pin_change_required` for the right PIN until the operator sends `new_pin` with it; the new PIN must be acceptable and different, then the old one stops working and a token is issued in the same request. `SetPinAsync(userId, pin, mustChange: true)` does the same for an administrator reset. Duplicate codes (in the company or within the file), unknown roles and bad codes fail their line only. Parsing the CSV/Excel stays in the app. Tests: 3 in `ShopFloorTests`, 1 HTTP test. New column: `MustChangePin`.
 
 ### Open gaps from finished items (carry forward)
-- Password history is recorded regardless of the policy switch; the cookie login ignores password expiry; no breached-password (HIBP) check.
+- Password history is recorded regardless of the policy switch (bounded to the last 50 hashes per account). Password expiry is enforced by the token endpoint; the cookie login lives in `modulus-ui`. The breached-password check is built (`Identity:BreachedPasswords`: an offline list of SHA-1 hashes such as the HIBP download, no outbound call) and is off until `ListPath` is set.
 - Role inclusions and positions apply only through the EF grant and approval stores; the in-memory stores, `IUserRoleDirectory` and claims-based role checks do not expand them.
 - Adding an inclusion, a holding or an SoD rule does not warn about a resulting violation; SoD is evaluated on the resulting permissions.
 - A position's `OrgUnitId` is stored but not enforced.
@@ -2067,7 +2067,7 @@ Not built / limits: IdP-initiated SSO (unsolicited responses are refused on purp
 <!-- source: docs/PRODUCTION_READINESS_PLAN.md -->
 ## Production readiness audit 2026-10-25: findings and remediation plan
 
-**Status (2026-10-25): plan approved, no fix started.** Read-only, evidence-based audit of the repository (code, templates, tests, workflows) and of the sibling `ai-platform` document set (no code). Nothing here was built or run in that session; gate results come from the 2026-10-22/23 runs in the earlier section. Items marked *verify* need a failing test before they are treated as defects. Tick a finding when its fix and named test land.
+**Status (2026-12-07): closed.** 29 of 30 findings are fixed and ticked (re-checked 2026-11-09); F-25 was closed by owner decision on 2026-11-18. History: on 2026-10-25 the status was "plan approved, no fix started". Read-only, evidence-based audit of the repository (code, templates, tests, workflows) and of the sibling `ai-platform` document set (no code). Nothing here was built or run in that session; gate results come from the 2026-10-22/23 runs in the earlier section. Items marked *verify* need a failing test before they are treated as defects. Tick a finding when its fix and named test land.
 
 Scope: framework core, optional packages, CLI templates, CI and release, and the AI connector. `modulus-ui` was not audited. Stack versions and licences (section H of the plan) are not verified.
 
@@ -2184,7 +2184,7 @@ Shared-database API and web apps can be built on the current core once the P0 it
 
 ## Production readiness: review findings and plan
 
-**Status (2026-10-11): in progress, not production-ready.** Steps 0 through 4 are done, and the CHANGELOG is written. The status becomes "complete" once the gates under *Verification* that have not run yet pass. Tick each box when its fix and test land. Set this status to "complete" once every gate in
+**Status (2026-12-07): complete.** Every finding below is fixed and ticked, and the gates under *Verification* pass (re-run 2026-12-07: Release build 0 errors, 3,876 unit tests green, no vulnerable packages, format clean). History: on 2026-10-11 this section read "in progress, not production-ready"; steps 0 through 4 were done, and the CHANGELOG was written. The status becomes "complete" once the gates under *Verification* that have not run yet pass. Tick each box when its fix and test land. Set this status to "complete" once every gate in
 *Verification* passes.
 
 Scope: everything in the repository except `samples/`.
@@ -2363,7 +2363,7 @@ Tests: `tests/unit/Modulus.Data.MongoDB.Tests`, `Modulus.Outbox.Tests`, `Modulus
 - [x] Mongo, EF Core and RLS integration tests run for this wrap-up (2026-10-23, Podman containers, `Category=Integration`):
   `Modulus.EFCore.Integration.Tests` 46/46 and 49/49 (net10.0), including PostgreSQL and SQL Server row-level security,
   MySQL database-per-tenant and tenant isolation; `Modulus.Data.MongoDB.Tests` 6/6 on both targets. Zero skipped.
-- [ ] Tick every box above and set the status to "complete".
+- [x] Tick every box above and set the status to "complete" (2026-12-07).
 
 ### Verification
 

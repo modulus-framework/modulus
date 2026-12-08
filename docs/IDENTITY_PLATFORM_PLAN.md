@@ -864,7 +864,7 @@ its checks one after another. They measure per-check cost. Warm and cold are rep
 | Cross-node settings without Redis | Built (2026-10-23) | `ModulusSettingVersions` change counter, `SettingVersionPoller` every `Settings:VersionCheckInterval` (5 s). Tenancy upgrade step 4, verified twice on each engine. `SettingVersionPollerTests` (2). |
 | MVC web host routing | Fixed (2026-10-23) | Attribute-routed controllers mapped; the default route requires sign-in. Verified on a generated MVC app: `/widgets` redirects to sign-in, health 200. |
 | `ui create-form-from-entity` partial | Clarified | The command says it wrote a partial and points to `ui create-crud`. The partial is still not a page, by design. |
-| `generate-crud --ui-engine` | Open | The flag is accepted and ignored; no files are misplaced. Rejecting it is a small change, not yet made. |
+| `generate-crud --ui-engine` | Done (2026-12-07) | Refused like `modulus app --ui-engine` (`RefuseRetiredOptions`; `none` stays accepted). Test: `GenerateCrudRetiredOptionsTests`. |
 | `/account/*` on the Web host | Not reproduced | The Blazor host maps its own; the Razor and MVC hosts sign in through the BFF. |
 | Round trip in the templates | Not built | Needs the example Web pages decision (`webapp+api` apps have no example pages). |
 | Authorization upgrade scripts | Built (2026-10-23) | Step 5 creates every table of the model, generated from the EF DDL and idempotent; verified twice on each engine (31 tables each). Shape changes to existing tables are not in the scripts. |
