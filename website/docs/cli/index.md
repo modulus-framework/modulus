@@ -6,12 +6,14 @@ sidebar_position: 1
 
 <img src="/img/icon.png" alt="Modulus CLI icon" width="96" />
 
-The `modulus` CLI tool generates complete API solutions, modules, and CRUD code: a modular monolith, or microservices with backends for frontends. It creates no UI (the `modulus ui` commands were [removed in CLI 4.0.0](../ui/cli)).
+The `modulus` CLI tool generates complete API solutions, modules, and CRUD code: a modular monolith, or microservices with backends for frontends. It creates no UI (the `modulus ui` commands were [removed in CLI 3.2.0](../ui/cli)).
 
 ## Installation
 
 ```bash
 dotnet tool install -g --add-source ./nupkg Synvro.Modulus.Cli
+modulus version      # check the installed version
+modulus help         # list the commands
 ```
 
 ## Commands
@@ -21,6 +23,7 @@ dotnet tool install -g --add-source ./nupkg Synvro.Modulus.Cli
 | [`modulus app`](app) | Create a new application |
 | [`modulus module`](module) | Create a blank module |
 | [`modulus add-module`](add-module) | Add a module to existing app |
+| `modulus add-service <Name>` | Add a microservice with its own API, module, database and port |
 | [`modulus generate-crud`](generate-crud) | Generate CRUD operations |
 | [`modulus generate-command`](generate-command) | Generate a command |
 | [`modulus generate-query`](generate-query) | Generate a query |
@@ -30,6 +33,8 @@ dotnet tool install -g --add-source ./nupkg Synvro.Modulus.Cli
 | [`modulus doctor`](doctor) | Check environment |
 | [`modulus outdated`](outdated) | Check for package updates |
 | [`modulus update`](update) | Apply package updates |
+| [`modulus version`](version) | Show the CLI, framework and .NET versions; check for a newer CLI |
+| `modulus help [command]` | List the commands, or show one command's options |
 | `modulus describe` | Print the app's hosts, modules, BFFs and wired features (`--json` for tools) |
 | `modulus add-bff <client>` | Add a `web`, `mobile` or `partner` backend-for-frontend host (see [BFF](../platform/bff)) |
 | `modulus generate-bff-endpoint <Name>` | Scaffold an aggregate endpoint in a BFF |
@@ -51,3 +56,4 @@ dotnet tool install -g --add-source ./nupkg Synvro.Modulus.Cli
 | `--force` | Overwrite without prompting |
 | `-v, --verbose` | Detailed output |
 | `-q, --quiet` | Suppress non-essential output |
+| `--json` | One JSON document for tools |

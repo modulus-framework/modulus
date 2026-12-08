@@ -1,10 +1,10 @@
 ---
 title: "CLI and the admin starter"
-description: "The modulus ui commands were removed in Modulus CLI 4.0.0. Version 3.1.0 still has them."
+description: "The modulus ui commands were removed in Modulus CLI 3.2.0. Version 3.1.0 still has them."
 sidebar_position: 13
 ---
 
-Modulus CLI 4.0.0 creates APIs only. It no longer has the `modulus ui` commands (pages, CRUD screens, the admin starter, auth pages, charts and themes),
+Modulus CLI 3.2.0 creates APIs only. It no longer has the `modulus ui` commands (pages, CRUD screens, the admin starter, auth pages, charts and themes),
 and `modulus app` no longer creates a web project.
 
 You can still add Modulus UI to a web project by hand: see [Getting started](./getting-started.md).

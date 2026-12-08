@@ -8,10 +8,12 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        args = CommandCatalog.Normalize(args);
         var app = new CommandApp<DefaultCommand>();
         app.Configure(config =>
         {
             config.SetApplicationName("modulus");
+            config.SetApplicationVersion(CliInfo.Version);
             config.ValidateExamples();
 
             // ── Scaffolding ────────────────────────────────────────────
@@ -162,6 +164,11 @@ public static class Program
                 .WithExample("outdated")
                 .WithExample("outdated", "--framework-only");
 
+            config.AddCommand<Commands.VersionCommand>("version")
+                .WithDescription("Show the CLI, framework and .NET versions, and whether a newer CLI is on NuGet.")
+                .WithExample("version")
+                .WithExample("version", "--offline");
+
             config.AddCommand<Commands.UpdateCommand>("update")
                 .WithDescription("Update packages to latest versions.")
                 .WithExample("update")
@@ -171,6 +178,13 @@ public static class Program
         });
 
         // The update check runs alongside the command; its notice prints after the command's own output.
+        // Like "ABP CLI 9.0.0": every command starts with the CLI's name and version.
+        if (CommandCatalog.ShowsHeader(args))
+        {
+            AnsiConsole.MarkupLine($"[grey]{Markup.Escape(CliInfo.Header)}[/]");
+            AnsiConsole.WriteLine();
+        }
+
         var updateCheck = CliUpdateNotifier.Start(args);
         var exitCode = app.Run(args);
         CliUpdateNotifier.Finish(updateCheck, args);
@@ -178,89 +192,12 @@ public static class Program
     }
 }
 
+/// <summary><c>modulus</c> with no command, and <c>modulus help</c>: usage and the command list, in the ABP CLI's layout.</summary>
 internal sealed class DefaultCommand : Command
 {
     public override int Execute(CommandContext context)
     {
-        AnsiConsole.Write(
-            new FigletText("Modulus")
-                .Color(Color.Cyan1));
-
-        AnsiConsole.MarkupLine("[grey]APIs for .NET 10: modular monolith or microservices[/]");
-        AnsiConsole.WriteLine();
-
-        // ── Quick start panel ─────────────────────────────────────────
-        var panel = new Panel(new Rows(
-            new Markup("[yellow]Get started:[/]"),
-            new Markup("  [grey]$[/] modulus app MyApp           [grey dim]# new app (interactive)[/]"),
-            new Markup("  [grey]$[/] modulus app                  [grey dim]# full interactive wizard[/]"),
-            new Markup("  [grey]$[/] modulus add-module Orders     [grey dim]# add a module[/]"),
-            new Markup("  [grey]$[/] modulus generate-crud Order --module Orders"),
-            new Markup("  [grey]$[/] modulus list                  [grey dim]# inspect your app[/]"),
-            new Markup("  [grey]$[/] modulus doctor                [grey dim]# check your env[/]"),
-            new Markup("  [grey]$[/] modulus outdated              [grey dim]# check for updates[/]"),
-            new Markup("  [grey]$[/] modulus update                [grey dim]# update packages[/]")))
-            .RoundedBorder()
-            .Header("[cyan]Quick start[/]");
-        AnsiConsole.Write(panel);
-        AnsiConsole.WriteLine();
-
-        // ── Command reference ─────────────────────────────────────────
-        var table = new Table()
-            .Border(TableBorder.Minimal)
-            .AddColumn("[cyan]Command[/]")
-            .AddColumn("[grey]Description[/]");
-
-        table.AddRow("[cyan]app[/] [grey][[<name>]][/]", "Create a new API app (modular monolith or microservices)");
-        table.AddRow("[cyan]module[/] [grey]<name>[/]", "Create a standalone business module");
-        table.AddRow("[cyan]add-module[/] [grey]<name>[/]", "Add a module to an existing app");
-        table.AddRow("[cyan]generate-crud[/] [grey]<Entity>[/]", "Generate an entity with its CRUD handlers and endpoints");
-        table.AddRow("[cyan]generate-command[/] [grey]<Name>[/]", "Generate a single command handler");
-        table.AddRow("[cyan]generate-query[/] [grey]<Name>[/]", "Generate a single query handler");
-        table.AddRow("[cyan]migrate add[/] [grey]<Name>[/]", "Scaffold a migration per module");
-        table.AddRow("[cyan]migrate update[/]", "Apply pending migrations to each module database");
-        table.AddRow("[cyan]add-bff[/] [grey]<client>[/]", "Add a web, mobile or partner backend for frontend");
-        table.AddRow("[cyan]generate-bff-endpoint[/] [grey]<Name>[/]", "Add an aggregate endpoint to a BFF");
-        table.AddRow("[cyan]generate-grpc[/] [grey]<Entity>[/]", "Expose an entity's CRUD over gRPC");
-        table.AddRow("[cyan]generate-graphql[/] [grey]<Entity>[/]", "Expose an entity's CRUD over GraphQL");
-        table.AddRow("[cyan]add-messaging[/]", "Add the messaging bus and a transport");
-        table.AddRow("[cyan]add-webhooks[/]", "Deliver integration events to signed outgoing webhooks");
-        table.AddRow("[cyan]add-realtime[/]", "Push integration events to clients (SSE; SignalR with --signalr)");
-        table.AddRow("[cyan]add-analytics[/]", "Add the analytics layer (ClickHouse and OpenLineage)");
-        table.AddRow("[cyan]add-ai[/]", "Host the AI platform's read-only connector");
-        table.AddRow("[cyan]add-search[/]", "Add full-text search (OpenSearch or Solr)");
-        table.AddRow("[cyan]add-storage[/]", "Move file storage to S3, Azure Blob or Google Cloud");
-        table.AddRow("[cyan]add-jobs[/]", "Add the Quartz job scheduler");
-        table.AddRow("[cyan]add-keyvault[/]", "Read secrets from Azure Key Vault");
-        table.AddRow("[cyan]add-openbao[/]", "Read secrets from OpenBao");
-        table.AddRow("[cyan]add-media[/]", "Add the media library");
-        table.AddRow("[cyan]add-notifications[/]", "Add the notification inbox and channel preferences");
-        table.AddRow("[cyan]add-localization[/]", "Keep translations in the database");
-        table.AddRow("[cyan]add-tenant-lifecycle[/]", "Add tenant export, offboarding and retention (multi-tenant apps)");
-        table.AddRow("[cyan]add-audit-store[/]", "Keep the business and security audit logs in a database");
-        table.AddRow("[cyan]add-authorization-store[/]", "Give the authorization store its own migrations");
-        table.AddRow("[cyan]add-deployment[/]", "Write the production container files");
-        table.AddRow("[cyan]list[/]", "List this app's modules, entities and migrations");
-        table.AddRow("[cyan]describe[/]", "Describe the app (--json for tools)");
-        table.AddRow("[cyan]info[/]", "Overview of the host, wired features and modules");
-        table.AddRow("[cyan]doctor[/]", "Check the .NET SDK, tools and app structure");
-        table.AddRow("[cyan]outdated[/]", "Show outdated packages");
-        table.AddRow("[cyan]update[/]", "Update packages to the latest versions");
-
-        AnsiConsole.Write(table);
-        AnsiConsole.WriteLine();
-
-        // ── Global flags ──────────────────────────────────────────────
-        AnsiConsole.MarkupLine("[yellow]Global flags[/] (apply to any command):");
-        AnsiConsole.MarkupLine("  [grey]--dry-run[/]   Preview without writing files or running dotnet ef");
-        AnsiConsole.MarkupLine("  [grey]--force[/]     Overwrite without prompting / skip confirmations");
-        AnsiConsole.MarkupLine("  [grey]-v / --verbose[/]  Show detailed output");
-        AnsiConsole.MarkupLine("  [grey]-q / --quiet[/]    Suppress everything but errors and the summary");
-        AnsiConsole.WriteLine();
-
-        AnsiConsole.MarkupLine("[grey]Run[/] modulus <command> --help [grey]for details.[/]");
-
+        CommandCatalog.WriteHelp();
         return 0;
     }
 }
-

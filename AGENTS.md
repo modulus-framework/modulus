@@ -38,6 +38,8 @@ All commands are run from the repository root (`E:\Personal\framework\modulus`).
 | Format (apply) | `dotnet format modulus.slnx` |
 | Check for updates | `modulus outdated` |
 | Update packages | `modulus update` |
+| Show the CLI version | `modulus version` (or `modulus --version`) |
+| List the commands | `modulus help` (`modulus help <command>` for one) |
 
 ## Build conventions
 
@@ -165,7 +167,7 @@ seeding) and `ShutdownAsync` runs in reverse order on graceful shutdown.
 ## CLI tool
 
 **The CLI creates APIs only**: a modular monolith, or microservices (`--bff`, `--services`). It scaffolds no UI. The `modulus ui` commands and the
-`webapp+api` app kind were removed in CLI 4.0.0; do not reintroduce them. The CLI is versioned on its own (`cli/Modulus.Cli.csproj`), apart from the
+`webapp+api` app kind were removed in CLI 3.2.0; do not reintroduce them. The CLI is versioned on its own (`cli/Modulus.Cli.csproj`), apart from the
 framework version its templates reference (`FrameworkVersion` in `cli/Services/Models.cs`). Change the CLI version in `cli/Modulus.Cli.csproj` only (a global
 `-p:Version` does not override it) and release it with a `cli-v<version>` tag (`.github/workflows/release-cli.yml`); `release.yml` (`v*` tags) leaves the CLI out.
 
@@ -198,6 +200,9 @@ mirroring the structure of the garments-erp modules.
 | `modulus migrate add <Name>` | Scaffolds a migration in each module's Infrastructure project (or one via `--module`). Auto-detects engine: `dotnet ef` for EF Core modules, `dbsh create` for dbsh modules. |
 | `modulus migrate update` | Applies pending migrations to each module's database. Auto-detects engine: `dotnet ef database update` for EF Core, `dbsh init && dbsh migrate` for dbsh modules. |
 | `modulus doctor` | Checks environment health: .NET SDK, `dotnet-ef`, `dbsh` tool availability, dbsh config presence, CLI tool version, framework package versions. |
+| `modulus version` | The CLI, framework and .NET versions, and whether NuGet has a newer CLI (`--offline` skips the check). `--version`, `-V` and a lone `-v` run it. |
+| `modulus help [command]` | ABP-style help: usage and the commands by group (`CommandCatalog`; `CommandCatalogTests` checks it lists every registered command), or one command's `--help`. Every other command prints a `Modulus CLI x.y.z` line first (not with `--json`, `-q` or `--help`). |
+| (every command) | Ends with a notice when NuGet has a newer CLI, and, inside an app, newer framework packages than the app references (`CliUpdateNotifier`: background, 1 s budget, daily cache `~/.modulus/update-check.json`; off with `MODULUS_NO_UPDATE_CHECK=1`, in CI, with `--json`/`-q` or redirected output). |
 | `modulus outdated` | Shows all packages with newer versions available on NuGet. `--framework-only` to check only `Synvro.Modulus.*` packages. |
 | `modulus update` | Updates packages to latest versions with backup and rollback support. `--dry-run` to preview changes, `--force` to skip prompts. |
 
@@ -1740,7 +1745,7 @@ platform package; the platform is read-only, so only queries are exposed. The pl
 - **Personal data.** Capability results mask `[Classified]` fields per user. `[PersonalInformation]` and `[ProtectedPersonalData]` fields are only
   declared `Restricted` in the manifest, unless `Ai:Connector:MaskPersonalInformation` is `true`: then they need the clearance the entity's field-security profile
   names for `Restricted` (or for that field), are withheld from everyone when there is no profile, and cannot be filtered or sorted on. Add `[Classified]` for finer control.
-- **CLI (6c).** `modulus add-ai` and `generate-crud --ai` (see the CLI table). The CLI no longer scaffolds the assistant host (it was `modulus ui add-assistant`, removed in CLI 4.0.0). `SecurityProbeSuite` expects `401` on the signed-in probes for an endpoint whose
+- **CLI (6c).** `modulus add-ai` and `generate-crud --ai` (see the CLI table). The CLI no longer scaffolds the assistant host (it was `modulus ui add-assistant`, removed in CLI 3.2.0). `SecurityProbeSuite` expects `401` on the signed-in probes for an endpoint whose
   policies accept only other schemes (the connector's API-key endpoints); `SecurityProbeOptions.ProbeScheme` names the
   test scheme.
 - **Migrations include the journal.** `DesignTimeContext.ServicesWith(new AiChangeModelContributor())` (used by the generated `{Module}DbContextFactory`) hands model contributors to the design-time context, otherwise `dotnet ef` scaffolds a migration without `ai_changes` and the app starts with `PendingModelChangesWarning`. `modulus add-ai --migrate` patches existing modules (package ref + factory) and scaffolds `AddAiChanges`; new modules get it from `ModuleModel.AiJournal`.

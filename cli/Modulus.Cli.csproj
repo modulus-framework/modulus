@@ -7,7 +7,7 @@
     <PackAsTool>true</PackAsTool>
     <!-- The CLI ships on its own version: its changes do not republish the framework packages. This is the one place to change it;
          it is released with a cli-v<version> tag (.github/workflows/release-cli.yml). -->
-    <VersionPrefix>4.0.0</VersionPrefix>
+    <VersionPrefix>3.2.0</VersionPrefix>
     <VersionSuffix></VersionSuffix>
     <Version>$(VersionPrefix)</Version>
     <PackageVersion>$(Version)</PackageVersion>

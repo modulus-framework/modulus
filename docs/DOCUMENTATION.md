@@ -1,6 +1,6 @@
 # DOCUMENTATION
 
-> **CLI 4.0.0 creates APIs only.** Notes below about the `modulus ui` commands, the `webapp+api` app kind or generated Web hosts are history: that
+> **CLI 3.2.0 creates APIs only.** Notes below about the `modulus ui` commands, the `webapp+api` app kind or generated Web hosts are history: that
 > code was removed from the CLI. CLI 3.1.0 is the last version with it.
 
 This document combines 14 source documents. Contents:

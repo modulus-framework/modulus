@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   claims into `role`, and removes the token server's `/connect/*` controllers from that host. `ExternalBearerProvider.Modulus`
   (`Identity:ExternalProviders:Modulus:Authority`) trusts another Modulus host's token server (the services of a microservice layout).
 
-## [CLI 4.0.0] - 2026-12-08
+## [CLI 3.2.0] - 2026-12-08
 
 `Synvro.Modulus.Cli` only. Generated apps reference framework **3.2.0** (`AddExternalProviderBearer`, `CompanyProvisioning:TopUpInterval`).
 
@@ -43,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`modulus app --services catalog,orders`** now generates those services (above). Before, it only pointed the BFFs at addresses. It no
   longer needs `--bff`, and it needs an auth server.
 - `--auth modulus`: an API host that trusts another Modulus API's token server.
+- **`modulus version`** (also `--version`, `-V`, `-v`): the CLI, framework and .NET versions, and whether NuGet has a newer CLI.
+- **Framework update notice.** Inside an app, any command ends with a notice when newer `Synvro.Modulus.*` packages exist than the app
+  references, with the command to update (`modulus update --framework-only`). Same daily cache and quiet rules as the CLI notice
+  (`MODULUS_NO_UPDATE_CHECK=1`, CI, `--json`, `-q`, redirected output); `app`, `update`, `outdated` and `version` do not show it.
+- **ABP-style help.** `modulus` and `modulus help` show the usage and every command by group; `modulus help <command>` shows one command's
+  options. Every command starts with a `Modulus CLI 3.2.0` line (not with `--json`, `-q` or `--help`).
 
 ### Breaking changes
 - **The CLI creates APIs only** (a modular monolith, or microservices with `--bff` and `--services`). All UI scaffolding is removed.
