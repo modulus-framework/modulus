@@ -20,6 +20,8 @@ modulus add-messaging --transport postgresql
 - **The host:** `AddModulusMessaging` with the transport, and for PostgreSQL the outbox and inbox registrations.
 - **Settings:** `Messaging:Transport`, and the connection string (`ConnectionStrings:Messaging` for PostgreSQL, `Messaging:RabbitMq` for RabbitMQ). The development settings name a local database; set the production connection string in the environment.
 
+In the `Testing` environment the host uses the in-memory transport, so the app's tests need no database or broker.
+
 Running it again changes nothing that is already in place.
 
 ## After it runs

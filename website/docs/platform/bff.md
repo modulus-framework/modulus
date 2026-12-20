@@ -66,7 +66,7 @@ modulus add-bff partner                       # add a BFF to an existing app
 modulus generate-bff-endpoint Dashboard --bff mobile
 ```
 
-See the [CLI reference](../cli/) for all options. The API host needs `AllowClientCredentialsFlow` for partner clients, and `EncryptAccessTokens: false` when bearer clients validate tokens against the JWKS.
+`generate-bff-endpoint` can compose the modules of the main app and of its services (`modulus add-service`). See the [CLI reference](../cli/) for all options. The API host needs `AllowClientCredentialsFlow` for partner clients, and `EncryptAccessTokens: false` when bearer clients validate tokens against the JWKS.
 
 ## Related
 

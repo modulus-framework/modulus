@@ -4,7 +4,8 @@ sidebar_position: 2
 
 # Central Package Management
 
-Modulus uses NuGet Central Package Management (CPM) for dependency version control.
+The Modulus repository uses NuGet Central Package Management (CPM) for dependency version control. Apps made by `modulus app` do not: their
+versions are in each `.csproj` and in `Directory.Build.props`.
 
 ## Directory.Packages.props
 
@@ -17,9 +18,9 @@ All package versions are defined in `Directory.Packages.props`:
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.9" />
-    <PackageVersion Include="OpenIddict.AspNetCore" Version="7.5.0" />
-    <PackageVersion Include="FluentValidation" Version="12.1.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="OpenIddict.AspNetCore" Version="7.7.2" />
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <!-- ... -->
   </ItemGroup>
 </Project>
@@ -51,12 +52,12 @@ Projects reference packages without versions:
 
 | Category | Package | Version |
 |----------|---------|---------|
-| **EF Core** | Microsoft.EntityFrameworkCore | 10.0.9 |
-| **Identity** | OpenIddict.AspNetCore | 7.5.0 |
-| **Validation** | FluentValidation | 12.1.1 |
+| **EF Core** | Microsoft.EntityFrameworkCore | 10.0.16 |
+| **Identity** | OpenIddict.AspNetCore | 7.7.2 |
+| **Validation** | FluentValidation | 12.2.0 |
 | **Testing** | xunit | 2.9.3 |
-| **Messaging** | RabbitMQ.Client | 7.2.1 |
-| **Observability** | OpenTelemetry | 1.16.0 |
+| **Messaging** | RabbitMQ.Client | 7.2.2 |
+| **Observability** | OpenTelemetry | 1.20.1 |
 
 ## See Also
 

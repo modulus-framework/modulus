@@ -203,8 +203,8 @@ mirroring the structure of the garments-erp modules.
 | `modulus version` | The CLI, framework and .NET versions, and whether NuGet has a newer CLI (`--offline` skips the check). `--version`, `-V` and a lone `-v` run it. |
 | `modulus help [command]` | ABP-style help: usage and the commands by group (`CommandCatalog`; `CommandCatalogTests` checks it lists every registered command), or one command's `--help`. Every other command prints a `Modulus CLI x.y.z` line first (not with `--json`, `-q` or `--help`). |
 | (every command) | Ends with a notice when NuGet has a newer CLI, and, inside an app, newer framework packages than the app references (`CliUpdateNotifier`: background, 1 s budget, daily cache `~/.modulus/update-check.json`; off with `MODULUS_NO_UPDATE_CHECK=1`, in CI, with `--json`/`-q` or redirected output). |
-| `modulus outdated` | Shows all packages with newer versions available on NuGet. `--framework-only` to check only `Synvro.Modulus.*` packages. |
-| `modulus update` | Updates packages to latest versions with backup and rollback support. `--dry-run` to preview changes, `--force` to skip prompts. |
+| `modulus outdated` | Shows all packages with newer versions available on NuGet (majors included), reading every `.csproj`, `Directory.Build.props` and `Directory.Packages.props`. `--framework-only` to check only `Synvro.Modulus.*` packages. |
+| `modulus update` | Updates every file that names a version, with backup and rollback. Framework packages go to the latest release, third-party packages stay within their major (`--major` opts in). `--dry-run` to preview changes, `--force` to skip prompts. |
 
 ### Generated layout
 

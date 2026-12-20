@@ -4,7 +4,7 @@ sidebar_position: 15
 
 # modulus outdated
 
-Shows all packages with newer versions available on NuGet.
+Shows all packages with newer versions available on NuGet, new major versions included.
 
 ## Usage
 
@@ -21,9 +21,9 @@ modulus outdated [options]
 
 ## What It Does
 
-1. Scans your project for package references
+1. Reads the package versions from every `.csproj`, `Directory.Build.props` and `Directory.Packages.props` file of the app
 2. Queries NuGet V3 API for latest stable versions
-3. Displays packages with available updates
+3. Displays packages with available updates. `modulus update` applies third-party major updates only with `--major`
 
 ## Package Categories
 
@@ -39,8 +39,8 @@ A 5-column table (`Package` / `Current` / `Available` / `Type` / `Update`):
 ```
 Package                          Current    Available  Type         Update
 ────────────────────────────────────────────────────────────────────────
-Microsoft.EntityFrameworkCore     10.0.9     10.0.11    Third-party  Minor
-Synvro.Modulus.Core           1.3.0      1.4.0      Framework    Minor
+Microsoft.EntityFrameworkCore     10.0.13    11.0.1     Third-party  Major
+Synvro.Modulus.Core           3.2.0      3.2.1      Framework    Patch
 ```
 
 ## Examples

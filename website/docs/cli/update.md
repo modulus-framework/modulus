@@ -4,7 +4,7 @@ sidebar_position: 13
 
 # modulus update
 
-Updates packages to their latest versions with backup and rollback support.
+Updates the app's packages with backup and rollback support: `Synvro.Modulus.*` to the latest release, third-party packages within their current major version.
 
 ## Usage
 
@@ -41,7 +41,7 @@ modulus update [options]
 ├─────────────────────────────────────────────────────────┤
 │  3. Create backups (*.bak files)                        │
 ├─────────────────────────────────────────────────────────┤
-│  4. Update .csproj / Directory.Packages.props           │
+│  4. Update every file that names a version              │
 ├─────────────────────────────────────────────────────────┤
 │  5. Run dotnet restore                                  │
 ├─────────────────────────────────────────────────────────┤
@@ -64,14 +64,14 @@ modulus update [options]
 
 Package                          Current    Latest     Update
 ────────────────────────────────────────────────────────────────────
-Microsoft.EntityFrameworkCore     10.0.9     10.0.11    Minor
-Synvro.Modulus.Core           1.3.0      1.4.0      Minor
+Microsoft.EntityFrameworkCore     10.0.13    10.0.16    Patch
+Synvro.Modulus.Core           3.2.0      3.2.1      Patch
 
 Update 2 package(s)? [y/N]: y
 
 > Updating packages...
-  ✓ Microsoft.EntityFrameworkCore 10.0.9 → 10.0.11
-  ✓ Synvro.Modulus.Core 1.3.0 → 1.4.0
+  ✓ Microsoft.EntityFrameworkCore 10.0.13 → 10.0.16
+  ✓ Synvro.Modulus.Core 3.2.0 → 3.2.1
 
 > Running dotnet restore...
   ✓ Restore successful
@@ -88,7 +88,7 @@ Update 2 package(s)? [y/N]: y
 # Preview changes without modifying files
 modulus update --dry-run
 
-# Update framework packages only
+# Update framework packages only (see the note below)
 modulus update --framework-only
 
 # Update with confirmation prompts
@@ -96,6 +96,23 @@ modulus update
 
 # Update without prompts
 modulus update --force
+```
+
+## Framework-only updates
+
+A framework release can require newer third-party packages. With `--framework-only` the restore then fails (`NU1605`, package downgrade)
+and the changes are rolled back. Run `modulus update` without the option.
+
+## Upgrading an app from 3.2.0
+
+3.2.1 moves to dependencies without the published security advisories of 3.2.0. The 3.2.0 CLI cannot apply it, so update the CLI first:
+
+```bash
+dotnet tool update -g Synvro.Modulus.Cli
+cd MyApp
+modulus update
+dotnet build
+dotnet test
 ```
 
 ## See Also
