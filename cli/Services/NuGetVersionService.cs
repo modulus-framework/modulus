@@ -28,29 +28,40 @@ internal static class NuGetVersionService
     public static async Task<string?> GetLatestVersionAsync(
         string packageId,
         CancellationToken ct = default)
+        => PickLatest(await GetVersionsAsync(packageId, ct), withinMajorOf: null);
+
+    /// <summary>
+    /// The highest stable version of <paramref name="versions"/>; with <paramref name="withinMajorOf"/>, the highest one that keeps
+    /// that version's major number. Null when there is none.
+    /// </summary>
+    internal static string? PickLatest(IEnumerable<string> versions, string? withinMajorOf)
+    {
+        int? major = withinMajorOf is null ? null : ParseVersionParts(withinMajorOf).Major;
+        return versions
+            .Where(v => !v.Contains('-', StringComparison.Ordinal))
+            .Where(v => major is null || ParseVersionParts(v).Major == major)
+            .OrderByDescending(ParseVersionParts)
+            .FirstOrDefault();
+    }
+
+    private static async Task<IReadOnlyList<string>> GetVersionsAsync(string packageId, CancellationToken ct)
     {
         try
         {
             var url = string.Format(FlatContainerTemplate, packageId.ToLowerInvariant());
             var response = await s_http.GetAsync(url, ct);
-            if (!response.IsSuccessStatusCode) return null;
+            if (!response.IsSuccessStatusCode) return [];
 
             var payload = await response.Content.ReadFromJsonAsync<NuGetVersionsResponse>(ct);
-            if (payload?.Versions is null || payload.Versions.Length == 0) return null;
-
-            // Filter out prerelease versions (contain '-') and return the highest.
-            return payload.Versions
-                .Where(v => !v.Contains('-', StringComparison.Ordinal))
-                .OrderByDescending(v => ParseVersionParts(v))
-                .FirstOrDefault();
+            return payload?.Versions ?? [];
         }
         catch (HttpRequestException)
         {
-            return null;
+            return [];
         }
         catch (TaskCanceledException)
         {
-            return null;
+            return [];
         }
     }
 
@@ -61,6 +72,7 @@ internal static class NuGetVersionService
     public static async Task<IReadOnlyList<PackageUpdate>> CheckUpdatesAsync(
         IReadOnlyDictionary<string, string> currentVersions,
         bool frameworkOnly = false,
+        bool allowMajor = false,
         CancellationToken ct = default)
     {
         var updates = new List<PackageUpdate>();
@@ -75,7 +87,10 @@ internal static class NuGetVersionService
 
             try
             {
-                var latestVersion = await GetLatestVersionAsync(packageId, ct);
+                // A new major of someone else's package can need another .NET (EF Core 11) or another licence (FluentAssertions 8),
+                // so it is offered only when asked for. The framework's own packages follow their latest release.
+                var keepMajor = !allowMajor && !ThirdPartyPackages.IsFrameworkPackage(packageId);
+                var latestVersion = PickLatest(await GetVersionsAsync(packageId, ct), keepMajor ? currentVersion : null);
                 if (latestVersion is null) continue;
 
                 if (IsNewer(latestVersion, currentVersion))

@@ -35,9 +35,13 @@ internal static class OpenBaoWiring
                 "        // ── Secrets (OpenBao) ──────────────────────────────────────────" + nl +
                 "        // Secrets are read from OpenBao (settings: Secrets:OpenBao). The API host's identity is read-only." + nl +
                 "        builder.Services.AddModulusSecrets(builder.Configuration);" + nl +
-                "        builder.Services.AddOpenBaoSecretStore(builder.Configuration);" + nl;
+                "        // The test host (environment \"Testing\") has no OpenBao server, and tenant databases refuse to run without one." + nl +
+                "        if (!builder.Environment.IsEnvironment(\"Testing\"))" + nl +
+                "        {" + nl +
+                "            builder.Services.AddOpenBaoSecretStore(builder.Configuration);" + nl;
             if (tenantDatabases)
-                block += "        builder.Services.AddModulusTenantDatabases(builder.Configuration);" + nl;
+                block += "            builder.Services.AddModulusTenantDatabases(builder.Configuration);" + nl;
+            block += "        }" + nl;
 
             var inserted = ApiHostFiles.InsertFeatureServices(text, block, nl);
             if (inserted == text)

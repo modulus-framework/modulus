@@ -78,7 +78,7 @@ internal static class CliUpdateNotifier
         if (latest is null || app is null || !NuGetVersionService.IsNewer(latest, app)) return null;
         return
             $"[yellow]Newer Modulus framework packages are available:[/] [green]{latest}[/] [grey](this app uses {Spectre.Console.Markup.Escape(app)})[/]\n" +
-            "[grey]Update with:[/] modulus update --framework-only [grey](see the changes first with modulus outdated)[/]";
+            "[grey]Update with:[/] modulus update [grey](see the changes first with modulus outdated)[/]";
     }
 
     /// <summary>The <c>Synvro.Modulus.*</c> version of the app around <paramref name="directory"/>, or null outside an app.</summary>

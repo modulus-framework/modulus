@@ -11,7 +11,7 @@ internal static class FrameworkVersion
     // generated apps pin Modulus.* packages at this version.
     // MODULUS_FRAMEWORK_VERSION points generated apps at another build, e.g. a local pack (2.0.0-dev.<sha>).
     public static string Current { get; } =
-        Environment.GetEnvironmentVariable("MODULUS_FRAMEWORK_VERSION") is { Length: > 0 } v ? v : "3.2.0";
+        Environment.GetEnvironmentVariable("MODULUS_FRAMEWORK_VERSION") is { Length: > 0 } v ? v : "3.2.1";
 
     // Keep in sync with Microsoft.Extensions.Telemetry.Abstractions in Directory.Packages.props: every project of a generated
     // app references it so classified [LoggerMessage] parameters are redacted (RedactionTemplateTests checks it).
@@ -37,10 +37,10 @@ internal static class DbProviderInfo
     /// <summary>The EF Core provider version: the same versions as the framework's Directory.Packages.props.</summary>
     public static string Version(string provider) => provider switch
     {
-        "SqlServer" => "10.0.13",
-        "PostgreSQL" => "10.0.3",
+        "SqlServer" => "10.0.16",
+        "PostgreSQL" => "10.0.4",
         "MySQL" => "10.0.12",
-        _ => "10.0.13",
+        _ => "10.0.16",
     };
 
     public static string UseMethod(string provider) => provider switch

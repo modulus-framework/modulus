@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Modulus.Storage;
 using Modulus.Testing;
 using Xunit;
 using ApiEntryPoint = {{ root_namespace }}.Api.ApiEntryPoint;
@@ -28,6 +30,9 @@ public sealed class TenantLifecycleExportTests(TenantLifecycleExportTests.Export
             builder.UseSetting("TenantLifecycle:ExportEncryptionKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
             builder.UseSetting("TenantLifecycle:CertificateSigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
             builder.UseSetting("TenantLifecycle:WorkerInterval", "00:00:00.200");
+            // The archive goes to a temporary folder, whatever storage the host uses (S3, Azure Blob): a test has no bucket.
+            builder.UseSetting("Storage:BasePath", Path.Combine(Path.GetTempPath(), $"modulus-exports-{Guid.NewGuid():N}"));
+            builder.ConfigureTestServices(services => services.UseFileStorageProvider<LocalFileStorage>());
         }
     }
 

@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.1] - 2026-12-17
+
+Framework packages and `Synvro.Modulus.Cli`, both 3.2.1.
+
+### Security
+- **Dependencies with published advisories are updated.** The 3.2.0 packages depend on `Microsoft.Extensions.Identity.Core` and
+  `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.13 (GHSA-fq9x-gv3c-8fxr, GHSA-47j5-f64q-w7xc), `System.Formats.Cbor` 10.0.15 and
+  `Microsoft.Bcl.Cryptography` 10.0.2 (GHSA-jhxf-6qff-p2jg). Every Microsoft `10.0.x` package is on 10.0.16 (Npgsql on 10.0.4) and
+  `Microsoft.Bcl.Cryptography` is pinned to 10.0.16. New apps get the same versions. Existing apps: install CLI 3.2.1, then run
+  `modulus update` in the app, without `--framework-only`: the new framework packages need the newer Microsoft packages too.
+  (The 3.2.0 command cannot do this, see below.)
+
+### Fixed
+- **`modulus update` changed nothing in generated apps** ("No changes applied"): it wrote only to `Directory.Packages.props`, while the
+  versions are in the `.csproj` files and `Directory.Build.props`. It now updates every file that names a version.
+- **`modulus update` offered new major versions of third-party packages**, such as EF Core 11 for a .NET 10 app and FluentAssertions 8
+  (commercial licence). It now stays within the current major; `--major` opts in. `modulus outdated` still lists them.
+- **`modulus add-messaging` broke the app's tests.** The generated host connected to PostgreSQL or RabbitMQ in the test environment too,
+  so no test could boot it. It now uses the in-memory bus in the `Testing` environment. Apps wired by 3.2.0 keep their block: wrap it the same way.
+- **`modulus add-openbao` broke the app's tests** the same way: startup validation needed a server address. The store is now registered outside
+  the `Testing` environment only.
+- The OpenBao provisioning host (`add-openbao --provisioner`) resolved a `Microsoft.Bcl.Cryptography` version with a published advisory.
+- **The tenant data export test failed in apps with S3, Azure Blob or Google Cloud storage**: it uploaded to a real bucket. It now uses a
+  temporary folder.
+- **`add-ai` could break the build of a service or external-provider host**: the indexer grant was written inside another statement.
+- **`add-webhooks` and `add-tenant-lifecycle` granted nothing on a host without its own token server** (services, Keycloak, Auth0, ...), so
+  administrators got `403`. They now grant the roles in `Authorization:AdministratorRoles`, like `generate-crud`. Their generated tests, and the realtime and AI ones, sign in with that role instead of a `permission` claim, which
+  confers nothing by default.
+- **`generate-bff-endpoint` did not know the modules of services** (`Unknown module`). It now composes them through their service.
+
 ## [3.2.0] - 2026-12-08
 
 ### Added

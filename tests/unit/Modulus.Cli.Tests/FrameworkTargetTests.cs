@@ -23,10 +23,10 @@ public sealed class FrameworkTargetTests : IDisposable
     }
 
     [Theory]
-    [InlineData("SqlServer", "10.0.13")]
-    [InlineData("PostgreSQL", "10.0.3")]
+    [InlineData("SqlServer", "10.0.16")]
+    [InlineData("PostgreSQL", "10.0.4")]
     [InlineData("MySQL", "10.0.12")]
-    [InlineData("SQLite", "10.0.13")]
+    [InlineData("SQLite", "10.0.16")]
     public void The_provider_version_is_the_net10_version(string provider, string version)
         => DbProviderInfo.Version(provider).Should().Be(version);
 

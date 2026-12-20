@@ -74,7 +74,7 @@ public sealed class WebhooksWiringTests
 
         once.Should().Contain("    modules.AddModule<WebhooksModule>();\n});")
             .And.Contain("            webhooks.AddEvent<ProductCreatedIntegrationEvent>();\n        });")
-            .And.Contain("grants.GrantToRole(\"Admin\", \"webhooks:manage\")")
+            .And.Contain("grants.GrantToRole(role, \"webhooks:manage\")")
             .And.Contain("using Modulus.Authorization.Extensions;")
             .And.Contain("using Modulus.Webhooks;")
             .And.Contain("using Shop.Modules.Webhooks.Infrastructure;")
@@ -223,7 +223,7 @@ public sealed class WebhooksCommandTests : IDisposable
         var program = ApiHostFiles.ReadAll(Path.Combine(AppDir, "src/API/Shop.Api/Program.cs"));
         program.Should().Contain("modules.AddModule<WebhooksModule>();")
             .And.Contain("webhooks.AddEvent<ProductCreatedIntegrationEvent>();")
-            .And.Contain("GrantToRole(\"Admin\", \"webhooks:manage\")")
+            .And.Contain("GrantToRole(role, \"webhooks:manage\")")
             .And.Contain("app.MapModulusWebhooks();");
 
         var settings = WebhooksWiringTests.Parse(Read("src/API/Shop.Api/appsettings.json"));

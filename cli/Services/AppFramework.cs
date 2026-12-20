@@ -46,13 +46,13 @@ internal static partial class AppFramework
     }
 
     /// <summary>EF Core and EF Design (the framework's Directory.Packages.props uses the same versions).</summary>
-    public static string EfCoreVersion() => "10.0.13";
+    public static string EfCoreVersion() => "10.0.16";
 
     /// <summary>The coverlet collector used by the generated tests.</summary>
     public static string CoverletVersion() => "10.0.1";
 
     /// <summary>The System.Security.Cryptography packages pinned by the generated tests.</summary>
-    public static string CryptographyVersion() => "10.0.13";
+    public static string CryptographyVersion() => "10.0.16";
 
     [GeneratedRegex(@"<TargetFramework>(net\d+\.\d+)</TargetFramework>")]
     private static partial Regex TargetFrameworkPattern();

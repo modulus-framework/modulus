@@ -39,7 +39,7 @@ internal sealed class AddTenantLifecycleCommand : Command<AddTenantLifecycleComm
 
         var hasFileStorage = host.Contains("FileStorage(", StringComparison.Ordinal) || host.Contains("UseFileStorageProvider", StringComparison.Ordinal);
         var hasAdminRole = ApiPermissions.HasAdminRole(host);
-        var grantsAdmin = hasAdminRole && host.Contains("AddModulusAuthorization(", StringComparison.Ordinal);
+        var grantsAdmin = host.Contains("AddModulusAuthorization(", StringComparison.Ordinal);
         var provider = app.Modules.Select(m => m.DatabaseProvider).FirstOrDefault(p => NewAppCommand.KnownProviders.Contains(p)) ?? "SQLite";
         var model = new LifecycleModel
         {
@@ -76,7 +76,7 @@ internal sealed class AddTenantLifecycleCommand : Command<AddTenantLifecycleComm
 
         if (hasAdminRole && !grantsAdmin)
             hints.Add("Grant tenant-data:export to the administrators: builder.Services.AddModulusAuthorization() and AddPermissionGrants(grants => grants.GrantToRole(\"Admin\", \"tenant-data:export\")).");
-        else if (!hasAdminRole)
+        else if (!grantsAdmin)
             hints.Add("No Admin role in this host: callers need a \"permission\" claim of tenant-data:export to request an export.");
         if (hasFileStorage)
             hints.Add("The host already registers file storage; exports are written there. Check that its MaxUploadBytes covers the largest export.");

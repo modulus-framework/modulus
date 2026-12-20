@@ -7,9 +7,9 @@ namespace Modulus.Cli.Commands;
 
 /// <summary>
 /// <c>modulus update</c> — updates NuGet package versions in the current
-/// Modulus application. Checks for outdated packages, applies updates to
-/// <c>Directory.Packages.props</c> (and optionally <c>.csproj</c> files),
-/// and runs <c>dotnet restore</c> to verify the changes compile.
+/// Modulus application. Checks for outdated packages, applies updates to every
+/// file that names a version (<c>Directory.Packages.props</c>,
+/// <c>Directory.Build.props</c> and <c>.csproj</c> files), and runs <c>dotnet restore</c> to verify the changes compile.
 /// </summary>
 internal sealed class UpdateCommand : Command<UpdateCommand.Settings>
 {
@@ -22,6 +22,10 @@ internal sealed class UpdateCommand : Command<UpdateCommand.Settings>
         [Description("Only update Modulus.* framework packages")]
         [CommandOption("--framework-only")]
         public bool FrameworkOnly { get; init; }
+
+        [Description("Also move third-party packages to a new major version (may need another .NET version or licence)")]
+        [CommandOption("--major")]
+        public bool Major { get; init; }
     }
 
     public override int Execute(CommandContext ctx, Settings s)
@@ -45,34 +49,8 @@ internal sealed class UpdateCommand : Command<UpdateCommand.Settings>
             if (Ux.DryRun)
                 Ux.Warning("DRY-RUN mode — no files will be modified.");
 
-            // 1. Find Directory.Packages.props and parse current versions.
-            var packagesPropsPath = ProjectFileService.FindDirectoryPackagesProps(inventory.SolutionDir);
-            Dictionary<string, string> currentVersions;
-
-            if (packagesPropsPath is not null)
-            {
-                currentVersions = ProjectFileService.ParseDirectoryPackagesProps(packagesPropsPath);
-            }
-            else
-            {
-                currentVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            }
-
-            // If CPM has no versions (or CPM is not used), scan .csproj files.
-            if (currentVersions.Count == 0)
-            {
-                var csprojFiles = ProjectFileService.FindAllProjectFiles(inventory.SolutionDir);
-                foreach (var csproj in csprojFiles)
-                {
-                    var refs = ProjectFileService.ParseCsprojPackageReferences(csproj);
-                    foreach (var (id, version) in refs)
-                    {
-                        // Only add if not already present (CPM takes precedence).
-                        if (!currentVersions.ContainsKey(id))
-                            currentVersions[id] = version;
-                    }
-                }
-            }
+            // 1. The versions the app names, in any of its files.
+            var currentVersions = ProjectFileService.ReadVersions(inventory.SolutionDir);
 
             // Filter to only Modulus.* packages if framework-only mode.
             var packagesToCheck = s.FrameworkOnly
@@ -89,7 +67,7 @@ internal sealed class UpdateCommand : Command<UpdateCommand.Settings>
             // 2. Check for updates.
             Ux.Info($"Scanning {packagesToCheck.Count} packages for updates...");
             var updates = await Ux.StatusAsync("Checking NuGet for updates...", () =>
-                NuGetVersionService.CheckUpdatesAsync(packagesToCheck, s.FrameworkOnly));
+                NuGetVersionService.CheckUpdatesAsync(packagesToCheck, s.FrameworkOnly, s.Major));
 
             if (updates.Count == 0)
             {
@@ -148,38 +126,17 @@ internal sealed class UpdateCommand : Command<UpdateCommand.Settings>
             // 6. Build the update map.
             var updateMap = updates.ToDictionary(u => u.PackageId, u => u.LatestVersion);
 
-            // 7. Backup and update packages.
-            var changes = new List<PackageChange>();
-
-            if (packagesPropsPath is not null)
+            // 7. Update every file that names one of the packages, backing each one up first.
+            var changed = new List<string>();
+            var changes = ProjectFileService.ApplyVersions(inventory.SolutionDir, updateMap, Ux.DryRun, file =>
             {
-                // CPM mode: update Directory.Packages.props
-                Ux.Info($"Updating {Path.GetFileName(packagesPropsPath)}...");
+                ProjectFileService.BackupFile(file);
+                changed.Add(file);
+            });
 
-                if (!Ux.DryRun)
-                    ProjectFileService.BackupFile(packagesPropsPath);
-
-                changes = ProjectFileService.UpdateDirectoryPackagesProps(
-                    packagesPropsPath, updateMap, dryRun: Ux.DryRun).ToList();
-            }
-            else
-            {
-                // Non-CPM mode: update each .csproj file
-                var csprojFiles = ProjectFileService.FindAllProjectFiles(inventory.SolutionDir);
-                Ux.Info($"Updating {csprojFiles.Count} project file(s)...");
-
-                foreach (var csproj in csprojFiles)
-                {
-                    if (!Ux.DryRun)
-                        ProjectFileService.BackupFile(csproj);
-
-                    var csprojChanges = ProjectFileService.UpdateCsprojPackageReferences(
-                        csproj, updateMap, dryRun: Ux.DryRun);
-                    changes.AddRange(csprojChanges);
-                }
-            }
-
-            foreach (var change in changes)
+            // A package named in several files (services, test projects) is one update.
+            var updated = changes.Distinct().ToList();
+            foreach (var change in updated)
                 Ux.Success($"{change.PackageId}: {change.OldVersion} → {change.NewVersion}");
 
             if (changes.Count == 0)
@@ -193,44 +150,27 @@ internal sealed class UpdateCommand : Command<UpdateCommand.Settings>
                 if (exitCode != 0)
                 {
                     Ux.Error("dotnet restore failed. Rolling back changes...");
-
-                    // Rollback
-                    if (packagesPropsPath is not null)
-                    {
-                        ProjectFileService.RestoreFromBackup(packagesPropsPath);
-                    }
-                    else
-                    {
-                        var csprojFiles = ProjectFileService.FindAllProjectFiles(inventory.SolutionDir);
-                        foreach (var csproj in csprojFiles)
-                            ProjectFileService.RestoreFromBackup(csproj);
-                    }
+                    if (s.FrameworkOnly)
+                        Ux.Info("The new framework packages may need newer third-party packages: run modulus update without --framework-only.");
+                    foreach (var file in changed)
+                        ProjectFileService.RestoreFromBackup(file);
                     return 1;
                 }
 
-                // Clean up backups on success.
-                if (packagesPropsPath is not null)
-                {
-                    ProjectFileService.DeleteBackup(packagesPropsPath);
-                }
-                else
-                {
-                    var csprojFiles = ProjectFileService.FindAllProjectFiles(inventory.SolutionDir);
-                    foreach (var csproj in csprojFiles)
-                        ProjectFileService.DeleteBackup(csproj);
-                }
+                foreach (var file in changed)
+                    ProjectFileService.DeleteBackup(file);
             }
 
             // 9. Summary.
             AnsiConsole.WriteLine();
             if (Ux.DryRun)
             {
-                Ux.Info($"DRY-RUN complete. {changes.Count} package(s) would be updated.");
+                Ux.Info($"DRY-RUN complete. {updated.Count} package(s) would be updated.");
                 AnsiConsole.MarkupLine("[grey]Run without[/] --dry-run [grey]to apply changes.[/]");
             }
             else
             {
-                Ux.Success($"Updated {changes.Count} package(s) successfully.");
+                Ux.Success($"Updated {updated.Count} package(s) successfully.");
                 if (changes.Count > 0)
                 {
                     AnsiConsole.WriteLine();

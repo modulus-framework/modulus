@@ -32,7 +32,7 @@ internal static class TenantLifecycleWiring
             block += "        builder.Services.AddFileStorage(builder.Configuration);" + nl;
         block += "        builder.Services.AddTenantLifecycle(builder.Configuration);" + nl;
         if (adminRole is not null)
-            block += $"        builder.Services.AddPermissionGrants(grants => grants.GrantToRole(\"{adminRole}\", \"tenant-data:export\"));" + nl;
+            block += "        " + ApiPermissions.GrantCall("tenant-data:export") + nl;
 
         var inserted = ApiHostFiles.InsertFeatureServices(text, block, nl);
         if (inserted == text)

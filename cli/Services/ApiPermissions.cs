@@ -22,6 +22,16 @@ internal static class ApiPermissions
         return programContent.Contains("SeedIdentityAsync(", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// True when the administrator roles hold the permissions this host grants: every host with <c>AddModulusAuthorization</c>
+    /// checks permissions against grants (a <c>permission</c> claim alone confers nothing), whoever signs its users in.
+    /// </summary>
+    public static bool GrantsAdministrators(string programContent)
+    {
+        ArgumentNullException.ThrowIfNull(programContent);
+        return HasAdminRole(programContent) || programContent.Contains("AddModulusAuthorization(", StringComparison.Ordinal);
+    }
+
     /// <summary>What a CRUD permission's registry entry says (listed with the permission).</summary>
     public static string CrudPermissionDescription(string entityPlural)
     {

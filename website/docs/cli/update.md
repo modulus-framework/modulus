@@ -19,14 +19,15 @@ modulus update [options]
 | `--dry-run` | Preview changes without modifying files | false |
 | `--force` | Skip confirmation prompts | false |
 | `--framework-only` | Only update `Synvro.Modulus.*` packages | false |
+| `--major` | Also move third-party packages to a new major version | false |
 | `-o, --output` | App root directory | Current directory |
 
 ## What It Does
 
 1. Scans your project for package references
-2. Queries NuGet V3 API for latest stable versions
+2. Queries NuGet V3 API for latest stable versions; third-party packages stay within their current major version unless `--major` is given (a new major may need another .NET version or license)
 3. Creates backups of modified files
-4. Updates package versions in `.csproj` or `Directory.Packages.props`
+4. Updates package versions in every file that names one: `.csproj`, `Directory.Build.props` and `Directory.Packages.props`
 5. Runs `dotnet restore` to verify compatibility
 6. Rolls back on restore failure (run `dotnet build` yourself to verify the result)
 

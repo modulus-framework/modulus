@@ -22,9 +22,9 @@ internal static class ThirdPartyPackages
             ["Microsoft.NET.Test.Sdk"] = "18.6.0",
 
             // EF Core
-            ["Microsoft.EntityFrameworkCore"] = "10.0.13",
-            ["Microsoft.EntityFrameworkCore.Design"] = "10.0.13",
-            ["Microsoft.EntityFrameworkCore.Sqlite"] = "10.0.13",
+            ["Microsoft.EntityFrameworkCore"] = "10.0.16",
+            ["Microsoft.EntityFrameworkCore.Design"] = "10.0.16",
+            ["Microsoft.EntityFrameworkCore.Sqlite"] = "10.0.16",
 
             // SQLite
             ["SQLitePCLRaw.bundle_e_sqlite3"] = "3.0.5",

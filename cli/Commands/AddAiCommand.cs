@@ -105,7 +105,7 @@ internal sealed class AddAiCommand : Command<AddAiCommand.Settings>
     internal static AiTestModel Model(ModuleDiscovery.AppInventory app, string program) => new()
     {
         RootNamespace = app.RootNamespace,
-        HasAdminRole = ApiPermissions.HasAdminRole(program),
+        HasAdminRole = ApiPermissions.GrantsAdministrators(program),
         HasLocalAccounts = AiWiring.HasIdentityUsers(program),
         MultiTenant = program.Contains("AddMultiTenancy(", StringComparison.Ordinal),
     };

@@ -61,7 +61,7 @@ public sealed class CliUpdateNotifierTests
     {
         var notice = CliUpdateNotifier.BuildFrameworkNotice(latest: "3.2.0", app: "3.1.0");
 
-        notice.Should().Contain("3.2.0").And.Contain("this app uses 3.1.0").And.Contain("modulus update --framework-only");
+        notice.Should().Contain("3.2.0").And.Contain("this app uses 3.1.0").And.Contain("modulus update").And.NotContain("--framework-only");
     }
 
     [Theory]

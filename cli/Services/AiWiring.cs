@@ -99,7 +99,7 @@ internal static partial class AiWiring
 
     /// <summary>
     /// The file that seeds grants (<c>AddPermissionGrants</c>): grants <paramref name="permission"/> to the indexing identity's role,
-    /// after the last existing grant line, so <c>/extract</c> may read the entity. Only where the host seeds grants; otherwise the
+    /// after the last existing grant statement (which may span several lines), so <c>/extract</c> may read the entity. Only where the host seeds grants; otherwise the
     /// app grants it its own way.
     /// </summary>
     public static string EnsureIndexerGrant(string text, string permission)
@@ -111,8 +111,24 @@ internal static partial class AiWiring
         var nl = WebhooksWiring.NewLine(text);
         var line = $"        builder.Services.AddPermissionGrants(grants => grants.{marker}); // the AI index may read it" + nl;
         var last = text.LastIndexOf("builder.Services.AddPermissionGrants(", StringComparison.Ordinal);
-        var at = text.IndexOf('\n', last) + 1;
+        var end = EndOfCall(text, last);
+        var at = end < 0 ? 0 : text.IndexOf('\n', end) + 1;
         return at <= 0 ? text : text[..at] + line + text[at..];
+    }
+
+    /// <summary>The index of the parenthesis that closes the call starting at <paramref name="start"/>, or -1.</summary>
+    private static int EndOfCall(string text, int start)
+    {
+        var depth = 0;
+        for (var i = text.IndexOf('(', start); i >= 0 && i < text.Length; i++)
+        {
+            if (text[i] == '(')
+                depth++;
+            else if (text[i] == ')' && --depth == 0)
+                return i;
+        }
+
+        return -1;
     }
 
     /// <summary>

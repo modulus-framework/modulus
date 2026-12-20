@@ -54,7 +54,7 @@ internal sealed class AddRealtimeCommand : Command<AddRealtimeCommand.Settings>
         {
             RootNamespace = app.RootNamespace,
             Events = events,
-            HasAdminRole = ApiPermissions.HasAdminRole(host),
+            HasAdminRole = ApiPermissions.GrantsAdministrators(host),
         };
 
         var written = new List<string>();

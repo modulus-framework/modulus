@@ -39,7 +39,7 @@ internal sealed class AddWebhooksCommand : Command<AddWebhooksCommand.Settings>
         var events = SelectEvents(WebhooksWiring.FindIntegrationEvents(app.SolutionDir), s.Events);
         var host = ApiHostFiles.ReadAll(app.ProgramCsPath);
         var hasAdminRole = ApiPermissions.HasAdminRole(host);
-        var grantsAdmin = hasAdminRole && host.Contains("AddModulusAuthorization(", StringComparison.Ordinal);
+        var grantsAdmin = host.Contains("AddModulusAuthorization(", StringComparison.Ordinal);
         var provider = app.Modules.Select(m => m.DatabaseProvider).FirstOrDefault(p => NewAppCommand.KnownProviders.Contains(p)) ?? "SQLite";
         var model = new WebhooksModel
         {
@@ -48,7 +48,7 @@ internal sealed class AddWebhooksCommand : Command<AddWebhooksCommand.Settings>
             DatabaseScope = DbProviderInfo.ScopeOf(app.SolutionDir),
             Events = events,
             TargetFramework = AppFramework.Resolve(app.ProgramCsPath),
-            HasAdminRole = hasAdminRole,
+            HasAdminRole = grantsAdmin,
             MultiTenancy = host.Contains("AddMultiTenancy(", StringComparison.Ordinal),
         };
 
@@ -81,7 +81,7 @@ internal sealed class AddWebhooksCommand : Command<AddWebhooksCommand.Settings>
 
         if (hasAdminRole && !grantsAdmin)
             hints.Add("Grant webhooks:manage to the administrators: builder.Services.AddModulusAuthorization() and AddPermissionGrants(grants => grants.GrantToRole(\"Admin\", \"webhooks:manage\")).");
-        else if (!hasAdminRole)
+        else if (!grantsAdmin)
             hints.Add("No Admin role in this host: callers need a \"permission\" claim of webhooks:manage (or a grant through AddModulusAuthorization) to manage subscriptions.");
 
         Edit(Path.Combine(apiDir, "appsettings.json"), t => WebhooksWiring.EnsureSettings(t, "Production", model.WebhooksConnectionString), written, app);

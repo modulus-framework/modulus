@@ -109,7 +109,7 @@ internal static partial class WebhooksWiring
                 "        {" + nl +
                 "        });" + nl;
             if (adminRole is not null)
-                block += $"        builder.Services.AddPermissionGrants(grants => grants.GrantToRole(\"{adminRole}\", \"webhooks:manage\"));" + nl;
+                block += "        " + ApiPermissions.GrantCall("webhooks:manage") + nl;
             var inserted = ApiHostFiles.InsertFeatureServices(text, block, nl);
             if (inserted == text)
                 return text;

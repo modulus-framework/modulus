@@ -146,6 +146,36 @@ public sealed class AddServiceCommandTests : IDisposable
     }
 
     [Fact]
+    public void A_bff_endpoint_composes_a_services_module_through_that_service()
+    {
+        GenerateApp();
+        var service = AddServiceCommand.Add(AppDir, "Inventory", explicitAddress: null);
+        InDirectory(service, () => new GenerateCrudCommand().Execute(NoArguments("generate-crud"), new GenerateCrudCommand.Settings { Entity = "Product" }).Should().Be(0));
+
+        new GenerateBffEndpointCommand()
+            .ExecuteCore(new GenerateBffEndpointCommand.Settings { Name = "Dashboard", Modules = "inventory" }, AppDir)
+            .Should().Be(0);
+
+        Read("src/Bff/Shop.Bff.Web/Endpoints/DashboardEndpoints.cs").Should().Contain("InventoryApi inventoryApi").And.Contain("GetProductsAsync");
+        Read("src/Bff/Shop.Bff.Web/ApiClients/ApiClientRegistration.cs").Should().Contain("AddBffApiClient<InventoryApi>(\"inventory\")");
+    }
+
+    [Theory]
+    [InlineData("keycloak")]
+    [InlineData("openiddict")]
+    public void Webhooks_grant_the_administrators_on_a_service_and_on_an_external_provider(string auth)
+    {
+        GenerateApp(auth);
+        var service = AddServiceCommand.Add(AppDir, "Inventory", explicitAddress: null);
+        InDirectory(service, () => new GenerateCrudCommand().Execute(NoArguments("generate-crud"), new GenerateCrudCommand.Settings { Entity = "Product" }).Should().Be(0));
+
+        new AddWebhooksCommand().ExecuteCore(new AddWebhooksCommand.Settings(), service).Should().Be(0);
+
+        Read("src/Services/Inventory/src/API/Shop.Inventory.Api/Configuration/FeatureServicesSetup.cs")
+            .Should().Contain("grants.GrantToRole(role, \"webhooks:manage\")");
+    }
+
+    [Fact]
     public void An_entity_added_inside_a_service_gets_a_typed_client_in_the_main_apps_bffs()
     {
         GenerateApp(bff: ["web", "mobile"]);

@@ -58,7 +58,7 @@ public sealed class RedactionTemplateTests
         var props = XDocument.Parse(_engine.Render("app/Directory.Build.props", App()));
         var cbor = props.Descendants("PackageReference").Single(e => (string?)e.Attribute("Include") == "System.Formats.Cbor");
 
-        cbor.Attribute("Version")!.Value.Should().Be("10.0.15");
+        cbor.Attribute("Version")!.Value.Should().Be("10.0.16");
         props.Descendants("NoWarn").Single().Value.Should().Contain("NU1510");
     }
 

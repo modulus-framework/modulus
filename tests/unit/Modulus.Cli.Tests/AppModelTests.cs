@@ -102,10 +102,10 @@ public class AppModelTests
     }
 
     [Theory]
-    [InlineData("SqlServer", "Microsoft.EntityFrameworkCore.SqlServer", "10.0.13")]
-    [InlineData("PostgreSQL", "Npgsql.EntityFrameworkCore.PostgreSQL", "10.0.3")]
+    [InlineData("SqlServer", "Microsoft.EntityFrameworkCore.SqlServer", "10.0.16")]
+    [InlineData("PostgreSQL", "Npgsql.EntityFrameworkCore.PostgreSQL", "10.0.4")]
     [InlineData("MySQL", "MySql.EntityFrameworkCore", "10.0.12")]
-    [InlineData("SQLite", "Microsoft.EntityFrameworkCore.Sqlite", "10.0.13")]
+    [InlineData("SQLite", "Microsoft.EntityFrameworkCore.Sqlite", "10.0.16")]
     public void Db_provider_info_matches_central_pins(string provider, string package, string version)
     {
         DbProviderInfo.Package(provider).Should().Be(package);

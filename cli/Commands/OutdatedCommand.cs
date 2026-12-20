@@ -42,34 +42,8 @@ internal sealed class OutdatedCommand : Command<OutdatedCommand.Settings>
             AnsiConsole.Write(new Rule("[cyan]Modulus outdated[/]") { Border = BoxBorder.Rounded });
             AnsiConsole.WriteLine();
 
-            // 1. Find Directory.Packages.props and parse current versions.
-            var packagesPropsPath = ProjectFileService.FindDirectoryPackagesProps(inventory.SolutionDir);
-            Dictionary<string, string> currentVersions;
-
-            if (packagesPropsPath is not null)
-            {
-                currentVersions = ProjectFileService.ParseDirectoryPackagesProps(packagesPropsPath);
-            }
-            else
-            {
-                currentVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            }
-
-            // If CPM has no versions (or CPM is not used), scan .csproj files.
-            if (currentVersions.Count == 0)
-            {
-                var csprojFiles = ProjectFileService.FindAllProjectFiles(inventory.SolutionDir);
-                foreach (var csproj in csprojFiles)
-                {
-                    var refs = ProjectFileService.ParseCsprojPackageReferences(csproj);
-                    foreach (var (id, version) in refs)
-                    {
-                        // Only add if not already present (CPM takes precedence).
-                        if (!currentVersions.ContainsKey(id))
-                            currentVersions[id] = version;
-                    }
-                }
-            }
+            // 1. The versions the app names, in any of its files.
+            var currentVersions = ProjectFileService.ReadVersions(inventory.SolutionDir);
 
             if (currentVersions.Count == 0)
             {
@@ -90,7 +64,7 @@ internal sealed class OutdatedCommand : Command<OutdatedCommand.Settings>
             try
             {
                 updates = await Ux.StatusAsync("Checking NuGet for updates...", () =>
-                    NuGetVersionService.CheckUpdatesAsync(packagesToCheck, s.FrameworkOnly));
+                    NuGetVersionService.CheckUpdatesAsync(packagesToCheck, s.FrameworkOnly, allowMajor: true)); // report everything
             }
             catch (Exception ex)
             {

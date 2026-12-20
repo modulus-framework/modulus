@@ -67,6 +67,19 @@ public sealed class AiWiringTests
     }
 
     [Fact]
+    public void The_indexing_grant_follows_a_grant_statement_that_spans_several_lines()
+    {
+        const string host = "builder.Services.AddPermissionGrants(grants =>\n{\n    foreach (var (role, permissions) in seeded)\n        grants.GrantToRole(role, permissions);\n});\nvar app = builder.Build();\n";
+
+        var result = AiWiring.EnsureIndexerGrant(host, "billing:invoices:manage");
+
+        var end = result.IndexOf("});\n", StringComparison.Ordinal);
+        end.Should().BePositive("the original statement stays whole");
+        result.IndexOf("\"AiIndexer\"", StringComparison.Ordinal).Should().BeGreaterThan(end);
+        result.Should().Contain("AddPermissionGrants(grants =>\n{");
+    }
+
+    [Fact]
     public void Settings_ship_the_connector_off_and_testing_turns_it_on_with_the_test_key()
     {
         var settings = AiWiring.EnsureConnectorSettings("{\n  \"Logging\": {}\n}\n", "Shop");

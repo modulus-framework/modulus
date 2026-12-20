@@ -51,14 +51,15 @@ internal sealed class GenerateBffEndpointCommand : Command<GenerateBffEndpointCo
             throw new InvalidOperationException("The app has no BFF. Add one first: modulus add-bff web|mobile|partner.");
 
         var targets = SelectBffs(app.Bffs, s.Bff);
-        var modules = SelectModules(app.Modules, s.Modules);
+        var (all, services) = ModulesReachable(app);
+        var modules = SelectModules(all, s.Modules);
         var route = NormalizeRoute(s.Route) ?? "/" + CodeGen.ToKebabCase(s.Name);
 
         foreach (var bff in targets)
         {
             var written = new List<string>();
             foreach (var module in modules)
-                written.AddRange(BffApiClients.EnsureModule(_templates, bff, module.Name, module.Entities));
+                written.AddRange(BffApiClients.EnsureModule(_templates, bff, module.Name, module.Entities, services.GetValueOrDefault(module.Name)));
 
             var file = Path.Combine(bff.Directory, "Endpoints", $"{s.Name}Endpoints.cs");
             if (File.Exists(file))
@@ -80,6 +81,36 @@ internal sealed class GenerateBffEndpointCommand : Command<GenerateBffEndpointCo
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// The modules a BFF can compose: the app's own, and those of its services (<c>src/Services/{Name}</c>), with the service
+    /// that hosts each of the latter. A service module named like one of the app's is left out: both would claim one typed client.
+    /// </summary>
+    internal static (IReadOnlyList<ModuleDiscovery.ModuleSummary> Modules, IReadOnlyDictionary<string, string> Services) ModulesReachable(
+        ModuleDiscovery.AppInventory app)
+    {
+        var modules = app.Modules.ToList();
+        var services = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var root = Path.Combine(app.SolutionDir, "src", "Services");
+        if (!Directory.Exists(root))
+            return (modules, services);
+
+        foreach (var directory in Directory.GetDirectories(root).Order(StringComparer.Ordinal))
+        {
+            var service = ModuleDiscovery.Inventory(directory);
+            if (service is null || !string.Equals(Path.GetFullPath(service.SolutionDir), Path.GetFullPath(directory), StringComparison.Ordinal))
+                continue; // not an app of its own
+            foreach (var module in service.Modules.Where(m => m.Entities.Count > 0))
+            {
+                if (modules.Any(x => string.Equals(x.Name, module.Name, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                modules.Add(module);
+                services[module.Name] = Path.GetFileName(directory).ToLowerInvariant();
+            }
+        }
+
+        return (modules, services);
     }
 
     internal static IReadOnlyList<BffApiClients.BffProject> SelectBffs(IReadOnlyList<BffApiClients.BffProject> bffs, string? option)

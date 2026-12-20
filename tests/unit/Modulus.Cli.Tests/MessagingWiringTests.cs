@@ -58,6 +58,22 @@ public sealed class MessagingWiringTests
         twice.Should().Be(once);
     }
 
+    [Theory]
+    [InlineData("postgresql", "UsePostgreSql(")]
+    [InlineData("rabbitmq", "UseRabbitMq(")]
+    public void A_transport_that_needs_a_server_is_replaced_by_the_in_memory_bus_in_tests(string transport, string use)
+    {
+        var result = MessagingWiring.EnsureApiServices(Features, transport);
+
+        var guard = result.IndexOf("IsEnvironment(\"Testing\")", StringComparison.Ordinal);
+        var inMemory = result.IndexOf("UseInMemory()", StringComparison.Ordinal);
+        var otherwise = result.IndexOf("else", inMemory, StringComparison.Ordinal);
+        guard.Should().BePositive();
+        inMemory.Should().BeGreaterThan(guard);
+        result.IndexOf(use, StringComparison.Ordinal).Should().BeGreaterThan(otherwise, "the server transport is registered outside tests only");
+        MessagingWiring.PackagesFor(transport).Should().Contain("Synvro.Modulus.Messaging.Transports.InMemory");
+    }
+
     [Fact]
     public void FR_23_the_inmemory_block_warns_that_it_is_not_for_production()
     {

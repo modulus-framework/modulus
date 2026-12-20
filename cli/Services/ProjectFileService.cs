@@ -41,7 +41,98 @@ internal static class ProjectFileService
             .ToList();
     }
 
+    /// <summary>
+    /// Every file of the app that can name a package version: <c>Directory.Packages.props</c>, and the
+    /// <c>Directory.Build.props</c> and <c>.csproj</c> files under the solution directory (services included).
+    /// </summary>
+    public static IReadOnlyList<string> FindVersionFiles(string appRoot)
+    {
+        var files = new List<string>();
+        if (FindDirectoryPackagesProps(appRoot) is { } central)
+            files.Add(central);
+        if (!Directory.Exists(appRoot))
+            return files;
+
+        files.AddRange(Directory.GetFiles(appRoot, "Directory.Build.props", SearchOption.AllDirectories));
+        files.AddRange(FindAllProjectFiles(appRoot));
+        return files;
+    }
+
     // ── Reading current versions ─────────────────────────────────────
+
+    /// <summary>
+    /// The versions the app names, wherever it names them. Where files disagree the oldest wins, so an update is offered
+    /// while any file is behind. Versions that are not literals (<c>$(Property)</c>) are left alone.
+    /// </summary>
+    public static Dictionary<string, string> ReadVersions(string appRoot)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in FindVersionFiles(appRoot))
+        {
+            var found = ParseDirectoryPackagesProps(file).Concat(ParseCsprojPackageReferences(file));
+            foreach (var (id, version) in found.Where(f => char.IsAsciiDigit(f.Value[0])))
+            {
+                if (!result.TryGetValue(id, out var current) || NuGetVersionService.IsNewer(current, version))
+                    result[id] = version;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="updates"/> into every file that names one of the packages at an older version, and returns the
+    /// changes per file. <paramref name="beforeWrite"/> is called for each file about to change (to back it up).
+    /// </summary>
+    public static IReadOnlyList<PackageChange> ApplyVersions(
+        string appRoot,
+        IReadOnlyDictionary<string, string> updates,
+        bool dryRun = false,
+        Action<string>? beforeWrite = null)
+    {
+        var changes = new List<PackageChange>();
+        foreach (var file in FindVersionFiles(appRoot))
+        {
+            var found = UpdateVersions(file, updates, dryRun: true);
+            if (found.Count == 0)
+                continue;
+            changes.AddRange(found);
+            if (dryRun)
+                continue;
+            beforeWrite?.Invoke(file);
+            UpdateVersions(file, updates, dryRun: false);
+        }
+
+        return changes;
+    }
+
+    private static IReadOnlyList<PackageChange> UpdateVersions(string file, IReadOnlyDictionary<string, string> updates, bool dryRun)
+    {
+        // Keep the file's layout and comments.
+        var doc = XDocument.Load(file, LoadOptions.PreserveWhitespace);
+        var changes = new List<PackageChange>();
+        foreach (var element in doc.Descendants().Where(e => e.Name.LocalName is "PackageReference" or "PackageVersion"))
+        {
+            var id = element.Attribute("Include")?.Value;
+            var version = element.Attribute("Version");
+            if (id is null || version is null || version.Value.Length == 0 || !char.IsAsciiDigit(version.Value[0]))
+                continue;
+            var target = updates.FirstOrDefault(u => string.Equals(u.Key, id, StringComparison.OrdinalIgnoreCase)).Value;
+            if (target is null || !NuGetVersionService.IsNewer(target, version.Value))
+                continue;
+
+            changes.Add(new PackageChange(id, version.Value, target));
+            version.Value = target;
+        }
+
+        if (changes.Count > 0 && !dryRun)
+        {
+            Ux.RecordWrite(file);
+            File.WriteAllText(file, doc.ToString(SaveOptions.DisableFormatting));
+        }
+
+        return changes;
+    }
 
     /// <summary>
     /// Reads all <c>&lt;PackageVersion&gt;</c> entries from

@@ -25,8 +25,9 @@ internal static class MessagingWiring
             "Synvro.Modulus.Messaging.Transports.PostgreSql",
             "Synvro.Modulus.Messaging.Outbox.Npgsql",
             "Synvro.Modulus.Messaging.Inbox.Npgsql",
+            "Synvro.Modulus.Messaging.Transports.InMemory", // the test host's bus
         ],
-        RabbitMq => ["Synvro.Modulus.Messaging", "Synvro.Modulus.Messaging.Transports.RabbitMQ"],
+        RabbitMq => ["Synvro.Modulus.Messaging", "Synvro.Modulus.Messaging.Transports.RabbitMQ", "Synvro.Modulus.Messaging.Transports.InMemory"],
         InMemory => ["Synvro.Modulus.Messaging", "Synvro.Modulus.Messaging.Transports.InMemory"],
         _ => throw new ArgumentException($"Unknown transport '{transport}'. Use one of: {string.Join(", ", Transports)}.", nameof(transport)),
     };
@@ -55,8 +56,8 @@ internal static class MessagingWiring
         var nl = WebhooksWiring.NewLine(text);
         var block = transport switch
         {
-            PostgreSql => PostgreSqlBlock(nl),
-            RabbitMq => RabbitMqBlock(nl),
+            PostgreSql => OutsideTests(PostgreSqlBlock(nl), nl),
+            RabbitMq => OutsideTests(RabbitMqBlock(nl), nl),
             InMemory => InMemoryBlock(nl),
             _ => throw new ArgumentException($"Unknown transport '{transport}'.", nameof(transport)),
         };
@@ -75,8 +76,9 @@ internal static class MessagingWiring
             "Modulus.Messaging.Transports.PostgreSql",
             "Modulus.Messaging.Outbox.Npgsql",
             "Modulus.Messaging.Inbox.Npgsql",
+            "Modulus.Messaging.Transports.InMemory",
         ],
-        RabbitMq => ["Modulus.Messaging", "Modulus.Messaging.Transports.RabbitMQ"],
+        RabbitMq => ["Modulus.Messaging", "Modulus.Messaging.Transports.RabbitMQ", "Modulus.Messaging.Transports.InMemory"],
         InMemory => ["Modulus.Messaging", "Modulus.Messaging.Transports.InMemory"],
         _ => throw new ArgumentException($"Unknown transport '{transport}'.", nameof(transport)),
     };
@@ -114,6 +116,21 @@ internal static class MessagingWiring
         var letters = new string(appName.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
         return (letters.Length == 0 ? "app" : letters) + "_messaging";
     }
+
+    /// <summary>
+    /// A transport that needs a server is registered outside the <c>Testing</c> environment only: the generated tests boot
+    /// the whole host with no PostgreSQL or RabbitMQ, so they run on the in-memory bus.
+    /// </summary>
+    private static string OutsideTests(string block, string nl) =>
+        "        // The test host (environment \"Testing\") has no message server: it runs on the in-memory bus." + nl +
+        "        if (builder.Environment.IsEnvironment(\"Testing\"))" + nl +
+        "        {" + nl +
+        "            builder.Services.AddModulusMessaging(messaging => messaging.UseInMemory());" + nl +
+        "        }" + nl +
+        "        else" + nl +
+        "        {" + nl +
+        string.Concat(block.Split(nl, StringSplitOptions.RemoveEmptyEntries).Select(line => "    " + line + nl)) +
+        "        }" + nl;
 
     private static string PostgreSqlBlock(string nl) =>
         "        // ── Messaging ──────────────────────────────────────────────────" + nl +

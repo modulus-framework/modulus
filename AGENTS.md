@@ -1164,7 +1164,7 @@ isolation, hash-chained security audit, probe suite), and the provider integrati
   `MapModulusResourceAuthorization()` maps `GET /authorization/resources/{type}/{id}/actions` (any signed-in caller) and `.../explain?action=`
   (`authorization:manage`; evaluated as the caller). Unknown type or id is `404`. Needs `ICurrentUser` and `ICurrentDataScope` registered.
 - **Strict permission source.** `AddModulusAuthorization(o => o.TrustPermissionClaims = false)` makes the grant store the only source: a `permission`
-  claim in a token no longer confers access (default `true`; a store-level deny wins over claims either way).
+  claim in a token no longer confers access (default `false`: claims confer nothing unless set to `true`; a store-level deny wins over claims either way).
 - **Policy versions.** `ResourcePolicyBuilder.Version(label)` and `ResourcePolicy.Fingerprint` (hash of version + rule shapes) are stamped on audited resource decisions
   (`AccessDecisionAuditEvent.PolicyVersion` / `PolicyFingerprint`); `PolicyFingerprints.IsCurrent` tells whether the deciding policy is still in force. Rules are code, so decisions are
   not re-executed (see `policy-combination.md`).
@@ -1772,4 +1772,4 @@ platform package; the platform is read-only, so only queries are exposed. The pl
 - Integration tests spin up real containers; prefer `IClassFixture`/collection
   fixtures rather than a container-per-test.
 - Running the whole `Category=Integration` set at once on rootless Podman overloads it (container start timeouts, `rootlessport ... address already in use`);
-  run a project at a time (`dotnet test tests/integration/<Project> -p:ModulusTestTfm=net10.0`). `Modulus.Cli.Integration.Tests` also needs the `modulus-ui` packages in a local feed and a full `dotnet pack` (about 10 minutes).
+  run a project at a time (`dotnet test tests/integration/<Project> -p:ModulusTestTfm=net10.0`). `Modulus.Cli.Integration.Tests` packs the whole solution itself (about 10 minutes).
