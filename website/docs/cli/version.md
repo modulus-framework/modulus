@@ -20,7 +20,7 @@ modulus -v
 
 ```
 Modulus CLI           3.2.1
-Framework packages    3.3.0 (new apps reference this version)
+Framework packages    3.3.1 (new apps reference this version)
 .NET runtime          .NET 10.0.14
 OS                    Ubuntu 24.04
 Latest on NuGet       3.2.1 (up to date)
@@ -40,7 +40,7 @@ Update with: dotnet tool update -g Synvro.Modulus.Cli
 Inside an app, it also tells you when newer framework packages exist than the app uses:
 
 ```
-Newer Modulus framework packages are available: 3.3.0 (this app uses 3.2.1)
+Newer Modulus framework packages are available: 3.3.1 (this app uses 3.2.1)
 Update with: modulus update (see the changes first with modulus outdated)
 ```
 

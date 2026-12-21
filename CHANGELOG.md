@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-12-21
+
+### Fixed
+- **Release workflow:** the Pack step failed after the CLI integration tests re-restored the projects for `net10.0` only. It now restores and builds again, so a release publishes from CI with its SBOM and build provenance.
+- **Tests:** test assemblies keep real source paths under a CI build (`DeterministicSourcePaths=false`), so tests that locate the repository from `[CallerFilePath]` pass on CI.
+
 ## [3.3.0] - 2026-12-21
 
 ### Added
