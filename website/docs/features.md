@@ -22,6 +22,7 @@ Modulus is a set of opt-in packages. Each feature below is one package or one re
 - **Transactional outbox.** Integration events are written in the same database transaction as the change. A background processor dispatches them with retries and dead-letters. See [Outbox](./messaging/outbox).
 - **Inbox.** Each handler runs once per event id, even when the broker redelivers. See [Inbox](./messaging/inbox).
 - **Brokers.** RabbitMQ and Kafka, both through `IModuleBus`. See [RabbitMQ](./messaging/rabbitmq) and [Kafka](./messaging/kafka).
+- **Modulus.Messaging.** A consumer, publish, send, saga and request bus on PostgreSQL, RabbitMQ or in memory. See [Modulus.Messaging](./messaging/modulus-messaging/).
 - **Sagas.** Long-running processes on Rebus. See [Sagas](./messaging/sagas).
 - **Webhooks.** Signed delivery of integration events to external endpoints. See [Webhooks](./messaging/webhooks).
 - **Realtime push.** Server-Sent Events by default, SignalR as an option. See [Realtime](./platform/realtime).
@@ -59,8 +60,8 @@ Modulus is a set of opt-in packages. Each feature below is one package or one re
 
 - **Caching** in memory, as a FusionCache hybrid, or with Redis. See [Caching](./platform/caching).
 - **Background jobs** in process, or durable and clustered with Quartz. See [Background jobs](./platform/background-jobs).
-- **File storage** on local disk, S3 or Azure Blobs. See [Storage](./platform/storage).
-- **Media, localization, notifications, OpenBao secrets and tenant data lifecycle.** See [Platform add-ons](./platform/add-ons).
+- **File storage** on local disk, S3, Azure Blobs or Google Cloud Storage. See [Storage](./platform/storage).
+- **Search, media, localization, notifications, secrets (OpenBao or Azure Key Vault) and tenant data lifecycle.** See [Platform add-ons](./platform/add-ons).
 
 ## Production hardening
 

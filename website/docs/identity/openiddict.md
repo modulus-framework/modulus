@@ -98,7 +98,7 @@ them in API responses.
 Requires `AllowPasswordFlow: true` (ROPC is off by default):
 
 ```bash
-curl -X POST http://localhost:5000/connect/token \
+curl -X POST http://localhost:5180/connect/token \
   -d "grant_type=password" \
   -d "username=user@example.com" \
   -d "password=secret" \

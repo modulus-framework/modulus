@@ -25,7 +25,7 @@ modulus/
 
 | Setting | Value |
 |---------|-------|
-| TargetFramework | `net10.0` (libraries, tests and the CLI) |
+| TargetFramework | `net10.0;net11.0` for libraries and tests (MySQL and the CLI: `net10.0`) |
 | Nullable | `enable` |
 | ImplicitUsings | `enable` |
 | TreatWarningsAsErrors | `true` |

@@ -1,12 +1,22 @@
 ---
 sidebar_position: 9
 title: Platform add-ons
-description: Media, localization, notifications, secrets from OpenBao or Azure Key Vault and tenant data lifecycle, each an opt-in package.
+description: Search, media, localization, notifications, secrets from OpenBao or Azure Key Vault and tenant data lifecycle, each an opt-in package.
 ---
 
 # Platform add-ons
 
 These packages are opt-in. Each adds one capability to an existing host and keeps its own storage, so an app pays only for what it uses.
+
+## Search
+
+`Modulus.Search` puts full-text search behind `ISearchIndex`, with OpenSearch and Solr providers. Settings bind to the `Search` section.
+
+```csharp
+services.AddModulusOpenSearch(builder.Configuration);   // or AddModulusSolr
+```
+
+From the CLI: [`modulus add-search`](../cli/add-search).
 
 ## Media
 

@@ -3,6 +3,7 @@ import type {ReactNode} from 'react';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import Layout from '@theme/Layout';
+import useBaseUrl from '@docusaurus/useBaseUrl';
 import Heading from '@theme/Heading';
 
 import styles from './index.module.css';
@@ -147,7 +148,7 @@ function HomepageHeader() {
       <div className={styles.heroGlowB} aria-hidden="true" />
       <div className="container">
         <img
-          src="/img/logo.svg"
+          src={useBaseUrl('/img/logo.svg')}
           alt="Modulus Logo"
           className={styles.heroLogo}
           width="104"
@@ -159,7 +160,7 @@ function HomepageHeader() {
         <p className={styles.heroSubtitle}>{siteConfig.tagline}</p>
         <div className={styles.badges} aria-label="Highlights">
           <span className={styles.badge}>.NET 10</span>
-          <span className={styles.badge}>45 libraries</span>
+          <span className={styles.badge}>86 libraries</span>
           <span className={styles.badge}>Apache 2.0</span>
         </div>
         <div className={styles.buttons}>
@@ -256,10 +257,10 @@ function CodeExample() {
 }
 
 const stats = [
-  {value: '45', label: 'framework libraries'},
+  {value: '86', label: 'framework libraries'},
   {value: '.NET 10', label: 'every package, one target'},
   {value: '6', label: 'external identity providers'},
-  {value: '4', label: 'layers per module (Domain to Presentation)'},
+  {value: '5', label: 'projects per module (Domain to Presentation)'},
 ];
 
 function StatsStrip() {

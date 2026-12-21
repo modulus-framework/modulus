@@ -77,11 +77,12 @@ public sealed class CreateProductHandler(
 
 Plus `Update`/`Delete` commands and `Get{Entities}`/`Get{Entity}ById` queries with handlers.
 
-### Integration Event (`Application/IntegrationEvents`)
+### Integration Event (`IntegrationEvents` project)
 
 ```csharp
-public sealed record ProductCreatedIntegrationEvent(Guid Id)
-    : IntegrationEventBase("catalog.product-created.v1");
+// The wire name, catalog.product-created.v1, is derived from the two type names.
+[IntegrationEvent<CatalogArea>]
+public sealed record ProductCreatedIntegrationEvent(Guid Id) : IntegrationEventBase;
 ```
 
 ### API Endpoints (`Presentation/{Entities}Endpoint.cs`)

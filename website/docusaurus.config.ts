@@ -7,13 +7,21 @@ const config: Config = {
   tagline: 'A modular-monolith framework for .NET 10',
   favicon: 'img/icon.png',
 
-  url: 'https://modulus.dev',
-  baseUrl: '/',
+  // Override when the site is hosted elsewhere, for example SITE_URL=https://<org>.github.io BASE_URL=/modulus/
+  url: process.env.SITE_URL || 'https://modulus.dev',
+  baseUrl: process.env.BASE_URL || '/',
 
   organizationName: 'modulus-framework',
   projectName: 'modulus',
 
   onBrokenLinks: 'throw',
+  onBrokenAnchors: 'throw',
+  markdown: {
+    hooks: {
+      onBrokenMarkdownLinks: 'throw',
+      onBrokenMarkdownImages: 'throw',
+    },
+  },
 
   i18n: {
     defaultLocale: 'en',
@@ -60,11 +68,9 @@ const config: Config = {
       { name: 'description', content: 'Modulus is a modular-monolith framework for .NET 10 — CQRS, transactional outbox, multi-tenancy, identity, and CLI scaffolding out of the box.' },
       { name: 'keywords', content: 'modular monolith, .NET 10, CQRS, DDD, microservices, asp.net core' },
       { property: 'og:type', content: 'website' },
-      { property: 'og:image', content: 'img/social-card.png' },
       { property: 'og:image:width', content: '1200' },
       { property: 'og:image:height', content: '630' },
       { name: 'twitter:card', content: 'summary_large_image' },
-      { name: 'twitter:image', content: 'img/social-card.png' },
     ],
     navbar: {
       title: 'Modulus',
@@ -78,12 +84,6 @@ const config: Config = {
           sidebarId: 'docsSidebar',
           position: 'left',
           label: 'Framework',
-        },
-        {
-          type: 'docSidebar',
-          sidebarId: 'uiSidebar',
-          position: 'left',
-          label: 'Modulus UI',
         },
         {
           type: 'docSidebar',
@@ -132,7 +132,7 @@ const config: Config = {
           title: 'More',
           items: [
             { label: 'NuGet packages', href: 'https://www.nuget.org/packages?q=Synvro.Modulus' },
-            { label: 'Samples', href: 'https://github.com/modulus-framework/modulus/tree/main/samples' },
+            { label: 'Changelog', href: 'https://github.com/modulus-framework/modulus/blob/main/CHANGELOG.md' },
           ],
         },
       ],

@@ -2,14 +2,8 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 
 const sidebars: SidebarsConfig = {
   docsSidebar: [
-    {
-      type: 'category',
-      label: 'Reference',
-      items: [
-        'reference/packages',
-      ],
-    },
     'introduction',
+    'features',
     {
       type: 'category',
       label: 'Getting Started',
@@ -55,6 +49,20 @@ const sidebars: SidebarsConfig = {
         'messaging/kafka',
         'messaging/webhooks',
         'messaging/sagas',
+        {
+          type: 'category',
+          label: 'Modulus.Messaging',
+          link: {type: 'doc', id: 'messaging/modulus-messaging/index'},
+          items: [
+            'messaging/modulus-messaging/quick-start',
+            'messaging/modulus-messaging/configuration',
+            'messaging/modulus-messaging/sagas',
+            'messaging/modulus-messaging/urns-and-upgrades',
+            'messaging/modulus-messaging/operations',
+            'messaging/modulus-messaging/monitoring',
+            'messaging/modulus-messaging/migration',
+          ],
+        },
       ],
     },
     {
@@ -150,44 +158,11 @@ const sidebars: SidebarsConfig = {
       ],
     },
     'deployment',
-  ],
-  uiSidebar: [
-    'ui/overview',
     {
       type: 'category',
-      label: 'Getting Started',
-      collapsed: false,
+      label: 'Reference',
       items: [
-        'ui/getting-started',
-        'ui/tutorial-blazor',
-        'ui/tutorial-mvc',
-        'ui/concepts',
-      ],
-    },
-    {
-      type: 'category',
-      label: 'Building Pages',
-      items: [
-        'ui/components',
-        'ui/pro',
-        'ui/forms',
-        'ui/plugins',
-        'ui/fluid',
-      ],
-    },
-    {
-      type: 'category',
-      label: 'Configuration',
-      items: [
-        'ui/theming',
-        'ui/production',
-      ],
-    },
-    {
-      type: 'category',
-      label: 'Tools',
-      items: [
-        'ui/cli',
+        'reference/packages',
       ],
     },
   ],
@@ -209,6 +184,9 @@ const sidebars: SidebarsConfig = {
         'cli/doctor',
         'cli/outdated',
         'cli/update',
+        'cli/version',
+        'cli/add-messaging',
+        'cli/add-tenant-lifecycle',
         'cli/add-search',
         'cli/add-storage',
         'cli/add-jobs',

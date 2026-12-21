@@ -62,10 +62,10 @@ dotnet run
 
 ```bash
 # Health check
-curl http://localhost:5000/health/live
+curl http://localhost:5180/health/live
 
 # OpenAPI spec
-curl http://localhost:5000/openapi/v1.json
+curl http://localhost:5180/openapi/v1.json
 ```
 
 ## Next Steps

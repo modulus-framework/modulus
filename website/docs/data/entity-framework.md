@@ -69,7 +69,7 @@ services.AddModuleDatabase<CatalogDbContext>(options =>
 
 // MySQL
 services.AddModuleDatabase<CatalogDbContext>(options =>
-    options.UseMySql(config.GetConnectionString("Catalog"), ServerVersion.AutoDetect(...)));
+    options.UseMySQL(config.GetConnectionString("Catalog")!));
 ```
 
 Per-tenant databases resolve the connection string per scope (scoped options):

@@ -13,7 +13,7 @@ modulus add-search --provider solr
 
 ## What it adds
 
-- **The package reference** for the provider (`Synvro.Modulus.Search` and its provider package) in the API host.
+- **The package reference** for the provider (`Synvro.Modulus.Search`, which holds both providers) in the API host.
 - **The registration** in `Configuration/FeatureServicesSetup.cs`: `AddModulusOpenSearch` or `AddModulusSolr`.
 - **The settings section** in `appsettings.json` for the chosen server.
 

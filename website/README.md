@@ -1,43 +1,24 @@
-# Website
+# Modulus documentation site
 
-This website is built using [Docusaurus](https://docusaurus.io/), a modern static website generator.
-
-## Installation
+[Docusaurus](https://docusaurus.io/) site for the Modulus framework. Needs Node.js 20 or newer.
 
 ```bash
-npm install
+npm ci            # install exactly what the lockfile says
+npm start         # dev server on http://localhost:3001
+npm run typecheck
+npm run build     # static site in build/; fails on broken links and anchors
+npm run serve     # serve the built site
 ```
 
-**Note**: feel free to use the package manager of your choice.
-
-## Local Development
+The site is static: upload `build/` to any static host. It defaults to `https://modulus.dev` at the root path.
+For another address, set `SITE_URL` and `BASE_URL` at build time:
 
 ```bash
-npm run start
+SITE_URL=https://modulus-framework.github.io BASE_URL=/modulus/ npm run build
 ```
 
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
+The search box works only on a built site (`npm run build && npm run serve`), not on the dev server.
 
-## Build
+CI (`.github/workflows/website.yml`) type-checks and builds every change under `website/`. It does not deploy.
 
-```bash
-npm run build
-```
-
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
-
-## Deployment
-
-Using SSH:
-
-```bash
-USE_SSH=true npm run deploy
-```
-
-Not using SSH:
-
-```bash
-GIT_USER=<Your GitHub username> npm run deploy
-```
-
-If you are using GitHub Pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
+The social card is `static/img/social-card.png`, rendered from `social-card.svg` at 1200×630; render it again after editing the SVG.

@@ -4,7 +4,7 @@ sidebar_position: 2
 
 # modulus app
 
-Creates a complete modular-monolith application with interactive setup. The app is an API only: a modular monolith, or microservices with `--bff` and `--services`. It creates no UI.
+Creates a complete modular-monolith application with interactive setup. The app is an API only: a modular monolith, or microservices with `--bff` and `--services`.
 
 ## Usage
 

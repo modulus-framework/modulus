@@ -12,11 +12,12 @@ This guide walks you through creating a business module with CRUD operations.
 modulus add-module Products
 ```
 
-This creates four projects under `src/Modules/MyApp.Modules.Products/`:
+This creates five projects under `src/Modules/MyApp.Modules.Products/`:
 
 | Layer | Project | Contains |
 |-------|---------|----------|
 | **Domain** | `.Domain` | Entity, `IRepository` |
+| **IntegrationEvents** | `.IntegrationEvents` | The events other modules may subscribe to |
 | **Application** | `.Application` | `IUnitOfWork`, commands/queries, DTOs |
 | **Infrastructure** | `.Infrastructure` | `ProductsDbContext`, repository impl, module composition |
 | **Presentation** | `.Presentation` | API endpoints |
@@ -34,7 +35,7 @@ This generates:
 - **DTO** (`ProductDto` with `Id` + `Name`) under `Application/Dtos/`
 - **Commands** (`CreateProductCommand`, …) + handlers using `IUnitOfWork.CommitAsync`
 - **Queries** (`GetProductsQuery`, `GetProductByIdQuery`) + handlers
-- **Integration Event** (`ProductCreatedIntegrationEvent`) under `Application/IntegrationEvents/`
+- **Integration Event** (`ProductCreatedIntegrationEvent`) under `IntegrationEvents/IntegrationEvents/`
 - **API Endpoints** (REPR `Endpoint<>` classes with `RequireAuthorization()`)
 - **DbContext mapping** (auto-wired `DbSet<Product>`)
 
@@ -69,14 +70,18 @@ modulus migrate update
 
 ## 5. Test the API
 
+Generated endpoints need a signed-in caller with the module's permission (the `Admin` role holds it), so get an
+access token first. With `--auth openiddict`, see [Token server](../identity/openiddict).
+
 ```bash
-# Create a product
-curl -X POST http://localhost:5000/api/products \
+# Create a product (the route is /api/{module}/{entities})
+curl -X POST http://localhost:5180/api/products/products \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"name": "Widget", "price": 9.99}'
+  -d '{"name": "Widget"}'
 
 # List products
-curl http://localhost:5000/api/products
+curl http://localhost:5180/api/products/products -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Module Lifecycle

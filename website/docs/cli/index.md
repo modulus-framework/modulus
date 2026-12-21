@@ -6,7 +6,7 @@ sidebar_position: 1
 
 <img src="/img/icon.png" alt="Modulus CLI icon" width="96" />
 
-The `modulus` CLI tool generates complete API solutions, modules, and CRUD code: a modular monolith, or microservices with backends for frontends. It creates no UI (the `modulus ui` commands were [removed in CLI 3.2.0](../ui/cli)).
+The `modulus` CLI tool generates complete API solutions, modules, and CRUD code: a modular monolith, or microservices with backends for frontends.
 
 ## Installation
 
@@ -44,7 +44,17 @@ modulus help         # list the commands
 | `modulus add-webhooks` | Deliver integration events to signed external endpoints (see [Webhooks](../messaging/webhooks)) |
 | `modulus add-ai` | Host the AI platform connector (see [AI Connector](../ai/connector)) |
 | `modulus add-audit-store` | Keep the business and security audit logs in a database (see [Security Model](../security/overview)) |
-| `modulus add-tenant-lifecycle` | Add tenant exports, legal holds and deletion to a multi-tenant app |
+| [`modulus add-tenant-lifecycle`](add-tenant-lifecycle) | Add tenant exports, legal holds and deletion to a multi-tenant app |
+| [`modulus add-messaging`](add-messaging) | Add the Modulus.Messaging bus to the API host |
+| [`modulus add-authorization-store`](add-authorization-store) | Move the authorization store to its own context with migrations |
+| [`modulus add-search`](add-search) | Add full-text search (OpenSearch or Solr) |
+| [`modulus add-storage`](add-storage) | Move file storage to S3, Azure Blobs or Google Cloud Storage |
+| [`modulus add-jobs`](add-jobs) | Add the Quartz job scheduler |
+| [`modulus add-keyvault`](add-keyvault) | Read secrets from Azure Key Vault |
+| [`modulus add-media`](add-media) | Add the media library |
+| [`modulus add-notifications`](add-notifications) | Add the notification inbox and preferences |
+| [`modulus add-localization`](add-localization) | Keep translations in the database |
+| [`modulus add-deployment`](add-deployment) | Write the production container files |
 | `modulus add-analytics` | Add the analytics store and its local services |
 | `modulus add-openbao` | Read secrets from OpenBao |
 
