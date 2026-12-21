@@ -7,16 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- `Modulus.Core`: service decoration. `services.Decorate<TService, TDecorator>()`, `Decorate<TService>((inner, sp) => ...)` and `TryDecorate<,>()` wrap an already registered service (class, factory or instance) in the same lifetime. Decorators stack, and the last one registered is outermost. Call it from `PostConfigureServices`.
-
 ## [3.3.0] - 2026-12-21
 
 ### Added
 - **.NET 11:** the libraries now build for `net10.0` and `net11.0`. On .NET 11 they use the 11.x ASP.NET Core and EF Core
   packages, Npgsql 11 and `Microsoft.OpenApi` 3.x. The CLI and generated apps stay on `net10.0`.
   `Synvro.Modulus.Data.MySQL` stays `net10.0` only until Oracle ships a stable EF Core 11 provider.
+- `Modulus.Core`: service decoration. `services.Decorate<TService, TDecorator>()`, `Decorate<TService>((inner, sp) => ...)` and `TryDecorate<,>()` wrap an already registered service (class, factory or instance) in the same lifetime. Decorators stack, and the last one registered is outermost. Call it from `PostConfigureServices`.
 
 ### Fixed
 - **.NET 11 apps using Redis would crash:** StackExchange.Redis 3.0.x reads a delegate field .NET 11 removed. The `net11.0` packages use 3.6.0.
