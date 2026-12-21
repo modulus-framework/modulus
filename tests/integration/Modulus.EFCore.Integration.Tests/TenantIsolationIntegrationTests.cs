@@ -187,6 +187,7 @@ public sealed class SqlServerRowLevelSecurityTests : IAsyncLifetime
     }
 }
 
+#if !NET11_0_OR_GREATER // Oracle has no EF Core 11 provider yet: it throws MissingMethodException there.
 [Trait("Category", "Integration")]
 public sealed class MySqlDatabasePerTenantTests : IAsyncLifetime
 {
@@ -228,6 +229,7 @@ public sealed class MySqlDatabasePerTenantTests : IAsyncLifetime
             (await read.Products.IgnoreQueryFilters().Select(p => p.Name).ToListAsync()).Should().Equal("a");
     }
 }
+#endif
 
 /// <summary>A tenant accessor the tests switch between A, B, the host and nobody.</summary>
 public sealed class SwitchableTenant : ICurrentTenant

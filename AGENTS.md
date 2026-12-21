@@ -12,7 +12,7 @@ scaffolding.
 
 ## Prerequisites
 
-- .NET SDK **10.0.109** or newer (`dotnet --version`). `global.json` rolls forward to the newest installed 10.0.x; SDK 10.0.400's Razor compiler
+- .NET SDK **11.0.100** or newer (`dotnet --version`) and the .NET 10 runtime. `global.json` rolls forward within 11.0.x; SDK 10.0.400's Razor compiler
   rejects a tag-helper-only `<div asp-validation-summary="All"></div>` (error CS1010/CS1001), so give such a div another attribute (`class="mb-0"`).
 - Docker (only for the Testcontainers-based integration tests under
   `tests/integration/`)
@@ -1236,7 +1236,15 @@ isolation, hash-chained security audit, probe suite), and the provider integrati
   - **AOT beyond `Modulus.Core` and `Modulus.Outbox.Abstractions`** (the only packages with `IsAotCompatible`). `Modulus.Mediator` closes generic handler and behavior types at runtime (open-generic `IPipelineBehavior<,>` through DI) and its behaviors use EF Core and reflection. A source generator would not fix that, and EF Core model building, MVC and OpenIddict are not AOT-ready either. Probed 2026-10-09: 10 IL2026/IL3050 errors in the mediator alone.
   - **GraphQL subscriptions.** They need WebSockets (off on purpose); Realtime (SSE / SignalR) already pushes integration events with the same auth and tenant rules.
 
-## Target framework (`net10.0` only)
+## Target frameworks (`net10.0` and `net11.0`)
+
+Every library under `src/` sets `<TargetFrameworks>$(ModulusTargetFrameworks)</TargetFrameworks>` (`build/Modulus.Common.props`), and test
+projects do the same through `build/Modulus.Test.props`. Exceptions on `net10.0` only: `Modulus.Data.MySQL` (no stable EF Core 11
+provider), the CLI and its tests, and generated apps. The analyzer stays `netstandard2.0`. Package versions that follow .NET are
+MSBuild properties in `Directory.Packages.props` with a `net11.0` override. Building needs the .NET 11 SDK. This replaces the
+`net10.0`-only rules below where they disagree.
+
+### Earlier: `net10.0` only (superseded)
 
 Modulus targets **.NET 10 only**. Every project (libraries, tests, the CLI and generated apps) sets `<TargetFramework>net10.0</TargetFramework>`
 (`build/Modulus.Common.props`, `build/Modulus.Test.props`). Do not add any other target framework to a `TargetFrameworks` list, a

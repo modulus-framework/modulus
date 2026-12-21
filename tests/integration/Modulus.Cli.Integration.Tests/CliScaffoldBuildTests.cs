@@ -46,13 +46,14 @@ public sealed class CliScaffoldBuildTests
             Directory.CreateDirectory(nupkgDir);
             Directory.CreateDirectory(outputDir);
 
+            // Generated apps target net10.0, so only that target is packed (two targets double the time).
             // 1. Pack every Modulus.* package into a throwaway
             // local feed. CI's `integration` job does not receive the
             // `build` job's packed artifacts (separate jobs, no shared
             // artifact download), so this test must produce its own.
             await RunAsync(
                 "dotnet",
-                $"pack \"{Path.Combine(repoRoot, "modulus.slnx")}\" -c Release -o \"{nupkgDir}\" --nologo",
+                $"pack \"{Path.Combine(repoRoot, "modulus.slnx")}\" -c Release -o \"{nupkgDir}\" --nologo -p:ModulusTargetFrameworks=net10.0",
                 repoRoot);
 
             // 2. Build the CLI itself.
@@ -130,7 +131,7 @@ public sealed class CliScaffoldBuildTests
             // 1. Pack every Modulus.* package into a local feed of this test run.
             await RunAsync(
                 "dotnet",
-                $"pack \"{Path.Combine(repoRoot, "modulus.slnx")}\" -c Release -o \"{nupkgDir}\" --nologo",
+                $"pack \"{Path.Combine(repoRoot, "modulus.slnx")}\" -c Release -o \"{nupkgDir}\" --nologo -p:ModulusTargetFrameworks=net10.0",
                 repoRoot);
 
             // 2. Build the CLI.
@@ -179,6 +180,13 @@ public sealed class CliScaffoldBuildTests
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        // A build server left behind would keep the output pipes open, so the wait below would never end; MSBuild paths
+        // inherited from this test run would point a child at another SDK than its global.json names.
+        foreach (var name in new[] { "MSBuildSDKsPath", "MSBuildExtensionsPath", "MSBUILD_EXE_PATH", "DOTNET_HOST_PATH" })
+            psi.Environment.Remove(name);
+        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+        psi.Environment["UseSharedCompilation"] = "false";
         foreach (var (name, value) in environment ?? new Dictionary<string, string>())
             psi.Environment[name] = value;
 

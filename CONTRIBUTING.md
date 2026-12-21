@@ -12,7 +12,7 @@ Thank you for your interest in contributing to Modulus Framework! This document 
 
 ## Development Requirements
 
-- .NET 10 SDK (10.0.109 or later)
+- .NET 11 SDK (11.0.100 or later) and the .NET 10 runtime
 - Visual Studio 2022, JetBrains Rider, or VS Code
 
 ## Code Style

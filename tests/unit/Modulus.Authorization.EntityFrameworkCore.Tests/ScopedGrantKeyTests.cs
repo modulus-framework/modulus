@@ -13,6 +13,7 @@ namespace Modulus.Authorization.EntityFrameworkCore.Tests;
 [Trait("Category", "Unit")]
 public sealed class ScopedGrantKeyTests
 {
+#if !NET11_0_OR_GREATER // Oracle has no EF Core 11 provider yet: it throws MissingMethodException there.
     [Fact]
     public void The_mysql_scoped_grant_key_fits_the_3072_byte_index_limit()
     {
@@ -30,13 +31,14 @@ public sealed class ScopedGrantKeyTests
             if (property.Name == "TenantId")
                 bytes += 36 * 4;
             else if (property.ClrType == typeof(string))
-                bytes += (property.GetMaxLength() ?? throw new InvalidOperationException($"{property.Name} has no length on MySQL.")) * 4;
+                bytes += (((Microsoft.EntityFrameworkCore.Metadata.IReadOnlyProperty)property).GetMaxLength() ?? throw new InvalidOperationException($"{property.Name} has no length on MySQL.")) * 4;
             else
                 bytes += 4;
         }
 
         bytes.Should().BeLessThanOrEqualTo(3072, "a larger key makes MySQL refuse the table");
     }
+#endif
 
     [Fact]
     public void Other_providers_keep_the_longer_scope_column()
@@ -50,6 +52,7 @@ public sealed class ScopedGrantKeyTests
         table.FindProperty("Scope")!.GetMaxLength().Should().Be(300);
     }
 
+#if !NET11_0_OR_GREATER // Oracle has no EF Core 11 provider yet: it throws MissingMethodException there.
     [Fact]
     public void Every_index_of_the_authorization_model_fits_the_mysql_key_limit()
     {
@@ -67,7 +70,7 @@ public sealed class ScopedGrantKeyTests
                 var bytes = index.Properties.Sum(property => property.ClrType switch
                 {
                     var t when t == typeof(Guid) => 36 * 4,
-                    var t when t == typeof(string) => (property.GetMaxLength() ?? 255) * 4,
+                    var t when t == typeof(string) => (((Microsoft.EntityFrameworkCore.Metadata.IReadOnlyProperty)property).GetMaxLength() ?? 255) * 4,
                     var t when t == typeof(bool) => 1,
                     var t when t == typeof(long) || t == typeof(DateTimeOffset) || t == typeof(DateTime) => 8,
                     _ => 4,
@@ -79,4 +82,5 @@ public sealed class ScopedGrantKeyTests
 
         overLimit.Should().BeEmpty("MySQL refuses these indexes at startup");
     }
+#endif
 }

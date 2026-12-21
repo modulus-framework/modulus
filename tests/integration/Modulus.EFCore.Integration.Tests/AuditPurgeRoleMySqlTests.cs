@@ -26,6 +26,7 @@ public sealed class MySqlAuditFixture : IAsyncLifetime
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 }
 
+#if !NET11_0_OR_GREATER // Oracle has no EF Core 11 provider yet: it throws MissingMethodException there.
 /// <summary>
 /// The append-only audit table on MySQL with the purge user (A11-1): the application user cannot delete or update, and the purge user
 /// deletes only entries at or below a checkpoint. Mirrors <c>AuditPurgeRoleSqlServerTests</c>.
@@ -220,3 +221,4 @@ public sealed class AuditPurgeRoleMySqlTests(MySqlAuditFixture fixture) : IClass
         await delete.Should().ThrowAsync<MySqlException>();
     }
 }
+#endif

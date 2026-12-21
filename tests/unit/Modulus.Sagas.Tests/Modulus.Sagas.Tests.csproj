@@ -7,4 +7,11 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+
+  <!-- Rebus.Microsoft.Extensions.Logging 5.2.0 caps Logging.Abstractions below 11. It only calls ILogger, which .NET 11 keeps;
+       remove this when a release lifts the cap. -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);NU1608</NoWarn>
+  </PropertyGroup>
+
 </Project>

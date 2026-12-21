@@ -1,3 +1,5 @@
+// Oracle has no EF Core 11 provider yet: it throws MissingMethodException there.
+#if !NET11_0_OR_GREATER
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Modulus.Authorization.Grants;
@@ -59,3 +61,4 @@ public sealed class MySqlQueryTranslationTests
         (sql.Contains("FALSE") || sql.Contains("0 = 1")).Should().BeTrue("an empty list is the constant false");
     }
 }
+#endif

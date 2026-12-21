@@ -10,6 +10,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- What every library and test project builds for. Tools and samples use the single TargetFramework above. -->
+    <ModulusTargetFrameworks>net10.0;net11.0</ModulusTargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>

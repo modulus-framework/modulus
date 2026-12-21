@@ -55,7 +55,7 @@ tests/                  42 projects
 
 ### Prerequisites
 
-- .NET SDK **10.0.109** or newer (`dotnet --version`)
+- .NET SDK **11.0.100** or newer to build this repository (`dotnet --version`), plus the .NET 10 runtime
 - Docker (only for the Testcontainers-based integration tests)
 
 ### Create a new application
@@ -201,12 +201,13 @@ enabled globally). Central Package Management is used via
 
 ## Target frameworks
 
-Every library package targets **.NET 10** (`net10.0`):
+Library packages target **.NET 10** and **.NET 11** (`Synvro.Modulus.Data.MySQL` is .NET 10 only). .NET 11 support is on the main branch and not yet in a published package:
 
 - `net10.0`: .NET 10 (ASP.NET Core and EF Core 10.x)
+- `net11.0`: .NET 11 (ASP.NET Core and EF Core 11.x)
 
 The `Synvro.Modulus.Cli` dotnet tool and the apps it generates target .NET 10 too.
-SDK 10.0.109 or later is required to build the repository.
+SDK 11.0.100 or later is required to build the repository.
 
 ## License
 

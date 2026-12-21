@@ -172,6 +172,7 @@ public sealed class EmployeeCodeSqlServerFreshInstallTests(SqlServerAuditFixture
     }
 }
 
+#if !NET11_0_OR_GREATER // Oracle has no EF Core 11 provider yet: it throws MissingMethodException there.
 /// <summary>The employee-code rule on a fresh MySQL install (a unique index without a filter: MySQL allows any number of NULLs in one).</summary>
 [Trait("Category", "Integration")]
 public sealed class EmployeeCodeMySqlFreshInstallTests(MySqlAuditFixture fixture) : EmployeeCodeFreshInstallContract, IClassFixture<MySqlAuditFixture>
@@ -206,3 +207,4 @@ public sealed class EmployeeCodeMySqlFreshInstallTests(MySqlAuditFixture fixture
         return (Convert.ToInt32(nonUnique) == 0, "");
     }
 }
+#endif

@@ -30,7 +30,7 @@ public sealed class MySqlIndexLimitTests
                     bytes += property.ClrType switch
                     {
                         var t when t == typeof(Guid) => 36 * 4,
-                        var t when t == typeof(string) => (property.GetMaxLength() ?? 255) * 4,
+                        var t when t == typeof(string) => (((Microsoft.EntityFrameworkCore.Metadata.IReadOnlyProperty)property).GetMaxLength() ?? 255) * 4,
                         var t when t == typeof(bool) => 1,
                         var t when t == typeof(long) || t == typeof(DateTimeOffset) || t == typeof(DateTime) => 8,
                         _ => 4,
@@ -43,6 +43,7 @@ public sealed class MySqlIndexLimitTests
         }
     }
 
+#if !NET11_0_OR_GREATER // Oracle has no EF Core 11 provider yet: it throws MissingMethodException there.
     [Fact]
     public void Every_index_of_the_identity_model_fits_the_mysql_key_limit()
     {
@@ -53,4 +54,5 @@ public sealed class MySqlIndexLimitTests
 
         OverLimit(db).Should().BeEmpty("MySQL refuses these indexes at startup");
     }
+#endif
 }

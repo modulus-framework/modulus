@@ -312,6 +312,17 @@ internal static class Ux
             RedirectStandardError = true,
         };
 
+        if (fileName == "dotnet")
+        {
+            // The child picks its SDK from the app's global.json. MSBuild paths inherited from a parent build or test run would
+            // point it at another SDK, and a build server left behind would keep the app's folder and our output pipes open.
+            foreach (var name in new[] { "MSBuildSDKsPath", "MSBuildExtensionsPath", "MSBUILD_EXE_PATH", "DOTNET_HOST_PATH" })
+                psi.Environment.Remove(name);
+            psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+            psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+            psi.Environment["UseSharedCompilation"] = "false";
+        }
+
         var stdout = new List<string>();
         var stderr = new List<string>();
 
@@ -336,7 +347,7 @@ internal static class Ux
         proc.Start();
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
-        proc.WaitForExit();
+        WaitForExit(proc);
 
         if (proc.ExitCode != 0 && !Verbose && !Quiet)
         {
@@ -346,5 +357,23 @@ internal static class Ux
         }
 
         return proc.ExitCode;
+    }
+
+    /// <summary>
+    /// Waits for the process, not for its output pipes to close: a build server that <c>dotnet</c> leaves running inherits
+    /// them, and <see cref="Process.WaitForExit()"/> would then never return.
+    /// </summary>
+    private static void WaitForExit(Process proc)
+    {
+        while (!proc.WaitForExit(500))
+        {
+        }
+
+        // The remaining output gets a few seconds to arrive, then reading stops.
+        if (!Task.Run(proc.WaitForExit).Wait(TimeSpan.FromSeconds(5)))
+        {
+            proc.CancelOutputRead();
+            proc.CancelErrorRead();
+        }
     }
 }

@@ -214,6 +214,7 @@ public sealed class AiEntitySourcePostgreSqlTests : AiEntitySourceProviderTests,
         => new DbContextOptionsBuilder<AiProviderDbContext>().UseNpgsql(_db.ConnectionString).Options;
 }
 
+#if !NET11_0_OR_GREATER // Oracle has no EF Core 11 provider yet: it throws MissingMethodException there.
 public sealed class AiEntitySourceMySqlTests : AiEntitySourceProviderTests, IClassFixture<AiEntitySourceMySqlTests.Db>
 {
     public sealed class Db : IAsyncLifetime
@@ -234,6 +235,7 @@ public sealed class AiEntitySourceMySqlTests : AiEntitySourceProviderTests, ICla
     protected override DbContextOptions<AiProviderDbContext> Options
         => new DbContextOptionsBuilder<AiProviderDbContext>().UseMySQL(_db.ConnectionString).Options;
 }
+#endif
 
 public sealed class AiEntitySourceSqlServerTests : AiEntitySourceProviderTests, IClassFixture<AiEntitySourceSqlServerTests.Db>
 {

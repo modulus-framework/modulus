@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **.NET 11:** the libraries now build for `net10.0` and `net11.0`. On .NET 11 they use the 11.x ASP.NET Core and EF Core
+  packages, Npgsql 11 and `Microsoft.OpenApi` 3.x. The CLI and generated apps stay on `net10.0`.
+  `Synvro.Modulus.Data.MySQL` stays `net10.0` only until Oracle ships a stable EF Core 11 provider.
+
+### Fixed
+- **.NET 11 apps using Redis would crash:** StackExchange.Redis 3.0.x reads a delegate field .NET 11 removed. The `net11.0` packages use 3.6.0.
+- **The CLI could hang** after running `dotnet` when a build server kept its output pipes open (seen with the .NET 11 SDK installed).
+
+### Changed
+- Building the repository needs the .NET 11 SDK (`global.json`).
+
 ## [3.2.1] - 2026-12-17
 
 Framework packages and `Synvro.Modulus.Cli`, both 3.2.1.
