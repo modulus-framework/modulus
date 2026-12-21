@@ -38,8 +38,10 @@ jobs:
         run: dotnet test modulus.slnx --no-build --configuration Release --filter "Category=Unit" --verbosity minimal
       - name: Test (integration)
         run: dotnet test modulus.slnx --no-build --configuration Release --filter "Category=Integration" --verbosity minimal
+      # Not --no-build: the CLI integration tests above pack the solution for net10.0 only, which re-restores every project
+      # and leaves project.assets.json without net11.0. Pack restores and builds again, with the release version.
       - name: Pack
-        run: dotnet pack modulus.slnx --no-build --configuration Release --output artifacts/packages -p:Version=${GITHUB_REF_NAME#v}
+        run: dotnet pack modulus.slnx --configuration Release --output artifacts/packages -p:Version=${GITHUB_REF_NAME#v}
       # The CLI has its own version and its own release (release-cli.yml, cli-v* tags): it is not part of a framework release.
       - name: Leave the CLI out of the framework release
         run: rm -f artifacts/packages/Synvro.Modulus.Cli.*nupkg
