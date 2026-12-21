@@ -90,6 +90,29 @@ public override void ConfigureServices(IServiceCollection services, IConfigurati
 }
 ```
 
+### Decorating a service
+
+`Modulus.Core` can wrap a service another module (or the framework) already registered. Call it from `PostConfigureServices`, once every module has registered:
+
+```csharp
+public override void PostConfigureServices(IServiceCollection services, IConfiguration config)
+{
+    // The decorator takes the inner service as a constructor argument; its other arguments come from DI.
+    services.Decorate<IProductRepository, CachedProductRepository>();
+
+    // A factory, when the wrapper needs more control.
+    services.Decorate<IClock>((inner, sp) => new LoggingClock(inner, sp.GetRequiredService<ILogger<LoggingClock>>()));
+
+    // Skips quietly when the service is not registered (returns false).
+    services.TryDecorate<IAuditSink, BufferedAuditSink>();
+}
+```
+
+- The decorator keeps the lifetime of the service it wraps (singleton, scoped or transient). Class, factory and instance registrations all work.
+- Decorators stack: the last one registered is outermost.
+- `Decorate` throws `InvalidOperationException` when the service is not registered; `TryDecorate` does not.
+- Only closed types are supported, because `Modulus.Core` is AOT-compatible.
+
 ## Cross-Module Communication
 
 Modules communicate through:

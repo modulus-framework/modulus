@@ -1781,3 +1781,10 @@ platform package; the platform is read-only, so only queries are exposed. The pl
   fixtures rather than a container-per-test.
 - Running the whole `Category=Integration` set at once on rootless Podman overloads it (container start timeouts, `rootlessport ... address already in use`);
   run a project at a time (`dotnet test tests/integration/<Project> -p:ModulusTestTfm=net10.0`). `Modulus.Cli.Integration.Tests` packs the whole solution itself (about 10 minutes).
+
+## Release notes for maintainers
+
+- **Releasing the framework:** bump `VersionPrefix` (`build/Modulus.Packaging.props`), `FrameworkVersion` (`cli/Services/Models.cs`) and `website/docs/cli/version.md`, move the changelog entry, commit, push `main`, then push a `v<version>` tag. `release.yml` builds, tests, packs, attests and publishes. Do not move a tag that has published packages: make a new version.
+- **Pack restores and builds again** (no `--no-build`): `Modulus.Cli.Integration.Tests` packs the solution with `-p:ModulusTargetFrameworks=net10.0`, which re-restores every project and leaves `project.assets.json` without `net11.0`. A later `pack --no-build` fails.
+- **Test assemblies keep real source paths** (`DeterministicSourcePaths=false` in `build/Modulus.Test.props`): a CI build maps paths to `/_/`, which breaks tests that locate the repository from `[CallerFilePath]`.
+- **Service decoration:** `services.Decorate<TService, TDecorator>()`, `Decorate<TService>((inner, sp) => ...)` and `TryDecorate<,>()` (`Modulus.Core.Decoration`); call from `PostConfigureServices`, closed types only.
