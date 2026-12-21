@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-21
+
 ### Added
 - **.NET 11:** the libraries now build for `net10.0` and `net11.0`. On .NET 11 they use the 11.x ASP.NET Core and EF Core
   packages, Npgsql 11 and `Microsoft.OpenApi` 3.x. The CLI and generated apps stay on `net10.0`.

@@ -20,7 +20,7 @@ modulus -v
 
 ```
 Modulus CLI           3.2.1
-Framework packages    3.2.1 (new apps reference this version)
+Framework packages    3.3.0 (new apps reference this version)
 .NET runtime          .NET 10.0.14
 OS                    Ubuntu 24.04
 Latest on NuGet       3.2.1 (up to date)
