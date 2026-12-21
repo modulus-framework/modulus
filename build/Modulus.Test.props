@@ -16,6 +16,9 @@
     <IsTestProject>true</IsTestProject>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Several tests find the repository from [CallerFilePath]. A CI build (ContinuousIntegrationBuild) maps source
+         paths to "/_/", which breaks that. Test assemblies are never shipped, so they keep the real paths. -->
+    <DeterministicSourcePaths>false</DeterministicSourcePaths>
   </PropertyGroup>
 
   <ItemGroup>
