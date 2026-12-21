@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Modulus.Core`: service decoration. `services.Decorate<TService, TDecorator>()`, `Decorate<TService>((inner, sp) => ...)` and `TryDecorate<,>()` wrap an already registered service (class, factory or instance) in the same lifetime. Decorators stack, and the last one registered is outermost. Call it from `PostConfigureServices`.
+
 ## [3.3.0] - 2026-12-21
 
 ### Added
