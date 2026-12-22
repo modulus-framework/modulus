@@ -12,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Setup .NET
@@ -33,7 +34,8 @@ jobs:
         run: >
           dotnet test modulus.slnx --no-build --configuration Release
           --filter "Category=Unit" --verbosity normal
-          --collect:"XPlat Code Coverage" --results-directory artifacts/coverage
+          --collect:"XPlat Code Coverage" --settings build/coverage.runsettings --results-directory artifacts/coverage
+          --blame-hang-timeout 10m --blame-hang-dump-type none
       - name: Enforce coverage floor
         run: |
           dotnet tool install -g dotnet-reportgenerator-globaltool
@@ -78,6 +80,7 @@ jobs:
 
   integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Setup .NET

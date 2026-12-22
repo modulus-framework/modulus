@@ -24,4 +24,5 @@ internal sealed record MessagingOptions(
     IReadOnlyList<Type> Observers,
     bool DeployOnly,
     MessageTypeAllowList MessageTypes,
-    Func<Type, string> WireNames);
+    Func<Type, string> WireNames,
+    bool AcceptUnboundEncryptedTenant);

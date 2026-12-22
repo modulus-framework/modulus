@@ -35,8 +35,21 @@ public sealed class OutboxRecord
     public DateTime? LockedUntil { get; set; }
 
     /// <summary>
-    /// Set when the message cannot be rebuilt (for example its type no longer exists). Parked rows stay in the
+    /// Set when the message cannot be rebuilt (for example its type no longer exists) or its send failed
+    /// <see cref="EfOutboxOptions.MaxSendAttempts"/> times. Parked rows stay in the
     /// table for an operator to inspect; they are never dropped (RULE-03).
     /// </summary>
     public bool Parked { get; set; }
+
+    /// <summary>Failed sends so far.</summary>
+    public int Attempts { get; set; }
+
+    /// <summary>UTC time before which a failed row is not tried again. Null for a row that has not failed.</summary>
+    public DateTime? NextAttemptAt { get; set; }
+
+    /// <summary>The message's partition key, for an ordered consumer. Rows of one endpoint and key are sent one at a time, in order.</summary>
+    public string? PartitionKey { get; set; }
+
+    /// <summary>The type and message of the last failure, for an operator.</summary>
+    public string? LastError { get; set; }
 }

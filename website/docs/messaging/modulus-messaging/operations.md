@@ -59,6 +59,7 @@ The switch is per bus. It has to be set at startup, before the first message is 
 - The PostgreSQL queue table is versioned in the queue schema script in the repository (docs/messaging/postgresql-queue-schema.sql) (the header names the version). `SchemaScriptTests` checks that the script matches what the transport runs, and that it only adds.
 - Apply the script before the new code starts. Old instances keep working while it runs, because it adds tables, columns and indexes and never drops, renames or retypes one.
 - A change that must remove or retype a column is an expand/contract change: add the new column, move the data, switch the code, and only then remove the old column in a later release that is planned with the owner.
+- **Failed outbox rows.** A send that fails is tried again with a delay that doubles from `RetryDelay` (1 s) up to `MaxRetryDelay` (5 min). After `MaxSendAttempts` (100) the row is parked with its `last_error` / `LastError`. To send parked rows again after fixing the cause: `UPDATE messaging_outbox SET parked = false, attempts = 0, next_attempt_at = NULL WHERE parked` (EF Core: your column names).
 - The saga and outbox tables follow the same rule. Their schema scripts are `PostgreSqlSagaRepository<TSaga>.SchemaScript`, `MessagingNpgsqlOutboxExtensions.OutboxSchemaScript` and `MessagingNpgsqlInboxExtensions.InboxSchemaScript`.
 
 ## Health

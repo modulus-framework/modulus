@@ -52,9 +52,12 @@ Registering the package replaces the default `IPersonalDataProtector`, so a `[Pr
 AES-256 data key. The data keys sit in the key ring file sealed to the recipient key: a copy of that file is useless without the private key.
 `IDataKeyRing.Rotate()` adds a new current key; values written under older keys keep reading.
 
-- Create the first key once (`CreateKeyRingIfMissing`, or call `Rotate()` from a single job). Several replicas that all create the first key at the same moment can each create a different one.
+- Several replicas may create or rotate keys at once: every key is kept (writes are serialized with a `.lock` file). On a network share that does not honour file locks, create and rotate keys from a single job. A custom `IDataKeyRingStore.Add` must be atomic.
+- If any of the recipient keys or key ring settings is present but the key pair is incomplete, the application fails at startup rather than storing personal data unencrypted.
 - Keep `Purpose` stable. A value encrypted under one purpose does not open under another.
-- Enabling it on a column that already holds data (plaintext or Data Protection ciphertext) needs a one-off re-encryption.
+- Coming from Data Protection: keep `AddModulusPersonalDataProtection` and call it **before** `AddModulusPostQuantumCryptography`. Old values are then read by the previous protector, and each row is encrypted the new way when the property is next written (mark it modified to force it). Without that call, old values fail to read.
+- `IPersonalDataProtector.Hash` uses the new `SearchHashKey`, so hash columns must be recomputed.
+- A column that holds plaintext needs a one-off encryption pass.
 
 ## Signatures
 

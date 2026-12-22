@@ -21,9 +21,11 @@ internal sealed class PostQuantumPersonalDataProtector : IPersonalDataProtector
     private readonly DataKeyRing _ring;
     private readonly string _purpose;
     private readonly byte[]? _hashKey;
+    private readonly IPersonalDataProtector? _previous;
 
-    public PostQuantumPersonalDataProtector(IDataKeyRing ring, IOptions<PostQuantumCryptographyOptions> options)
+    public PostQuantumPersonalDataProtector(IDataKeyRing ring, IOptions<PostQuantumCryptographyOptions> options, IPersonalDataProtector? previous = null)
     {
+        _previous = previous;
         _ring = ring as DataKeyRing ?? throw new InvalidOperationException("The post-quantum protector needs the framework's data key ring.");
         var settings = options.Value;
         _purpose = settings.Purpose;
@@ -53,7 +55,7 @@ internal sealed class PostQuantumPersonalDataProtector : IPersonalDataProtector
     {
         ArgumentNullException.ThrowIfNull(ciphertext);
         if (!ciphertext.StartsWith(Prefix, StringComparison.Ordinal))
-            throw new CryptographicException("The value is not post-quantum protected data.");
+            return _previous is not null ? _previous.Unprotect(ciphertext) : throw new CryptographicException("The value is not post-quantum protected data.");
         var rest = ciphertext.AsSpan(Prefix.Length);
         var dot = rest.IndexOf('.');
         if (dot <= 0)

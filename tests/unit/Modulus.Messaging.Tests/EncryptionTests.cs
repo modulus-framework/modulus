@@ -234,6 +234,40 @@ public sealed class EncryptionTests
     }
 
     [Fact]
+    public void D6_the_cipher_refuses_a_body_moved_to_another_tenant()
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        var tenantA = new Dictionary<string, string> { [MessagingHeaders.TenantId] = "a" };
+        var envelope = new MessageEnvelope(Guid.NewGuid(), "orders", new object(), tenantA);
+        var payload = MessageCipher.Encrypt("k", key, Encoding.UTF8.GetBytes("{}"), MessageCipher.AssociatedData(envelope, "T"));
+
+        foreach (var headers in new[] { new Dictionary<string, string>(), new() { [MessagingHeaders.TenantId] = "b" } })
+        {
+            var open = () => MessageCipher.Decrypt(key, payload, MessageCipher.AssociatedData(envelope with { Headers = headers }, "T"));
+            open.Should().Throw<CryptographicException>();
+        }
+    }
+
+    [Fact]
+    public async Task D6_a_plaintext_message_of_an_encrypted_type_is_not_consumed()
+    {
+        var endpoint = $"secret-{Guid.NewGuid():N}";
+        var log = new SecretLog();
+        await using var harness = await MessagingTestHarness.StartAsync(
+            b => b.AddConsumer<SecretNoteConsumer, SecretNote>(endpoint).UseInMemory(),
+            services => services.AddSingleton(log).AddSingleton<IMessageEncryptionKeys>(TestKeys.WithKeys("k1")));
+        var transport = harness.Services.GetRequiredService<IMessageTransport>();
+        var forged = new SecretNote(Guid.NewGuid(), "forged");
+
+        await transport.Send(new MessageEnvelope(Guid.NewGuid(), endpoint, forged, new Dictionary<string, string>()), CancellationToken.None);
+        var genuine = Guid.NewGuid();
+        await harness.Bus.Send(new Uri($"queue:{endpoint}"), new SecretNote(genuine, "sealed"));
+
+        (await MessagingTestHarness.WaitUntilAsync(() => log.Notes.Any(n => n.Id == genuine))).Should().BeTrue();
+        log.Notes.Should().NotContain(n => n.Id == forged.Id);
+    }
+
+    [Fact]
     public void D6_a_static_key_must_be_32_bytes()
     {
         var short16 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));

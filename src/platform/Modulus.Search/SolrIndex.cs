@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
+using Modulus.Core.Abstractions;
 
 /// <summary>
 /// The Apache Solr provider, over its JSON APIs: the update handler for writes, <c>select</c> for searches, the core admin API to
@@ -14,8 +15,10 @@ using Microsoft.Extensions.Options;
 /// Cores are created on the server (<c>solr precreate</c>); <see cref="EnsureIndexAsync"/> checks that the core exists and says how to create it otherwise.
 /// Requires standalone cores; SolrCloud collections are not supported by this provider.
 /// </summary>
-public sealed class SolrIndex(HttpClient http, IOptions<SearchOptions> options) : ISearchIndex
+public sealed class SolrIndex(HttpClient http, IOptions<SearchOptions> options, ICurrentTenant? currentTenant = null) : ISearchIndex
 {
+    // "_s" is a string field in Solr's default configset.
+    private const string TenantField = "modulus_tenant_s";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task EnsureIndexAsync(string index, CancellationToken ct = default)
@@ -41,7 +44,11 @@ public sealed class SolrIndex(HttpClient http, IOptions<SearchOptions> options) 
         var core = SearchNames.RequireIndex(index);
         ArgumentException.ThrowIfNullOrEmpty(id);
         ArgumentNullException.ThrowIfNull(document);
-        var body = new Dictionary<string, object?>(document, StringComparer.Ordinal) { ["id"] = id, [TextField] = AllText(document) };
+        var scope = Scope();
+        var body = new Dictionary<string, object?>(document, StringComparer.Ordinal) { ["id"] = scope.Id(id), [TextField] = AllText(document) };
+        body.Remove(TenantField);
+        if (scope.Tenant is not null)
+            body[TenantField] = scope.Tenant;
         using var response = await http.PostAsync($"solr/{Uri.EscapeDataString(core)}/update/json/docs{Commit()}", JsonContent.Create(body, options: Json), ct);
         if (!response.IsSuccessStatusCode)
             throw Refused("index the document", response.StatusCode);
@@ -51,6 +58,7 @@ public sealed class SolrIndex(HttpClient http, IOptions<SearchOptions> options) 
     {
         var core = SearchNames.RequireIndex(index);
         ArgumentException.ThrowIfNullOrEmpty(id);
+        id = Scope().Id(id);
         using var response = await http.PostAsync($"solr/{Uri.EscapeDataString(core)}/update{Commit()}", JsonContent.Create(new { delete = new { id } }, options: Json), ct);
         if (!response.IsSuccessStatusCode)
             throw Refused("delete the document", response.StatusCode);
@@ -69,6 +77,12 @@ public sealed class SolrIndex(HttpClient http, IOptions<SearchOptions> options) 
         foreach (var filter in query.Filters)
             url.Append("&fq=").Append(Uri.EscapeDataString($"{filter.Key}:\"{EscapeQuoted(filter.Value)}\""));
 
+        var scope = Scope();
+        if (scope.Tenant is not null)
+            url.Append("&fq=").Append(Uri.EscapeDataString($"{TenantField}:\"{scope.Tenant}\""));
+        else if (scope.Isolated)
+            url.Append("&fq=").Append(Uri.EscapeDataString($"-{TenantField}:[* TO *]"));
+
         using var response = await http.GetAsync(url.ToString(), ct);
         if (!response.IsSuccessStatusCode)
             throw Refused("search", response.StatusCode);
@@ -77,7 +91,14 @@ public sealed class SolrIndex(HttpClient http, IOptions<SearchOptions> options) 
         var result = document.RootElement.GetProperty("response");
         var page = new List<SearchHit>();
         foreach (var doc in result.GetProperty("docs").EnumerateArray())
-            page.Add(new SearchHit(doc.GetProperty("id").GetString()!, Unwrap(doc)));
+        {
+            var stored = doc.GetProperty("id").GetString()!;
+            var id = scope.Original(stored);
+            var visible = JsonNode.Parse(Unwrap(doc).GetRawText())!.AsObject();
+            visible.Remove(TenantField);
+            visible["id"] = id;
+            page.Add(new SearchHit(id, JsonSerializer.SerializeToElement(visible)));
+        }
         return new SearchResult(result.GetProperty("numFound").GetInt64(), page);
     }
 
@@ -85,6 +106,8 @@ public sealed class SolrIndex(HttpClient http, IOptions<SearchOptions> options) 
     /// The field that every search reads. The _default configset defines it as a multi-valued text field, but nothing fills it from the
     /// other fields, so Modulus writes the document's string values into it: a search then matches any text field.
     /// </summary>
+    private SearchScope Scope() => SearchScope.For(currentTenant, options.Value);
+
     internal const string TextField = "_text_";
 
     internal static string AllText(IReadOnlyDictionary<string, object?> document)

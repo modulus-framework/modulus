@@ -97,6 +97,8 @@ then a message, then a consumer or saga, then an endpoint, then the bus.
 | `PurgeInterval` | 1 h | |
 | `QueueDepthInterval` | 15 s | How often the queue-depth gauge is read. |
 
+Both outbox option types also have `MaxSendAttempts` (100), `RetryDelay` (1 s) and `MaxRetryDelay` (5 min).
+
 ## Npgsql outbox and inbox (`NpgsqlOutboxOptions`)
 
 | Setting | Default | Purpose |

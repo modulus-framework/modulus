@@ -135,6 +135,36 @@ public sealed class SignerAndRegistrationTests
         act.Should().Throw<InvalidOperationException>().WithMessage("*KeyRingFile*");
     }
 
+    [Theory]
+    [InlineData("RecipientPublicKey")]
+    [InlineData("RecipientPrivateKey")]
+    [InlineData("KeyRingFile")]
+    public void Half_filled_encryption_settings_fail_instead_of_storing_plaintext(string onlySetting)
+    {
+        var act = () => new ServiceCollection().AddModulusPostQuantumCryptography(
+            Config(new() { ["Cryptography:PostQuantum:" + onlySetting] = "value" }));
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*RecipientPrivateKey*");
+    }
+
+    [Fact]
+    public void Values_written_by_the_previous_protector_still_read()
+    {
+        var keys = PostQuantumKeys.GenerateRecipient();
+        var services = new ServiceCollection();
+        services.AddSingleton<IPersonalDataProtector, FakeProtector>();
+        services.AddModulusPostQuantumCryptography(Config(new()
+        {
+            ["Cryptography:PostQuantum:RecipientPublicKey"] = keys.PublicKey,
+            ["Cryptography:PostQuantum:RecipientPrivateKey"] = keys.PrivateKey,
+            ["Cryptography:PostQuantum:AllowInMemoryKeyRing"] = "true",
+            ["Cryptography:PostQuantum:CreateKeyRingIfMissing"] = "true",
+        }));
+        using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<IPersonalDataProtector>().Unprotect("written-before").Should().Be("written-before");
+    }
+
     private sealed class FakeProtector : IPersonalDataProtector
     {
         public string Protect(string plaintext) => plaintext;

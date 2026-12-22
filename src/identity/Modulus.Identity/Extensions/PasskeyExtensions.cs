@@ -83,6 +83,8 @@ public static class PasskeyExtensions
             .WithMetadata(new LoosenedAttribute("Starts a passkey sign-in: nobody is signed in yet, and the options hold only a random challenge") { Framework = true });
 
         var signedIn = group.MapGroup("").RequireAuthorization();
+        signedIn.AddEndpointFilter(async (context, next) =>
+            AgentTokens.IsAgent(context.HttpContext.User) ? Results.StatusCode(StatusCodes.Status403Forbidden) : await next(context));
 
         signedIn.MapPost("/register/options", async (ClaimsPrincipal caller, IPasskeyService passkeys, IOptions<PasskeyOptions> options, TimeProvider clock, CancellationToken ct) =>
         {

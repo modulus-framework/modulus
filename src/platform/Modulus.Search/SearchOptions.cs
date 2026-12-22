@@ -23,4 +23,10 @@ public sealed class SearchOptions
     /// Off by default: the server makes writes searchable within about a second, which is cheaper under load.
     /// </summary>
     public bool RefreshOnWrite { get; set; }
+
+    /// <summary>
+    /// Keeps each company to its own documents when the application has tenants (<c>ICurrentTenant</c>). On by default.
+    /// Documents indexed before it applied belong to the host: index them again inside their company.
+    /// </summary>
+    public bool IsolateTenants { get; set; } = true;
 }

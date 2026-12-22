@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Coverage for CI. SingleHit matters: counting every hit in the hot, multi-threaded paths the tests drive made the unit test
+     step take about five hours instead of minutes. Both gates only need to know whether a line ran. -->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Include>[Modulus.*]*</Include>
+          <Exclude>[*.Tests]*</Exclude>
+          <SingleHit>true</SingleHit>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

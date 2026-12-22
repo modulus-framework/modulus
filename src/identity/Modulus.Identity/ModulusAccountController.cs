@@ -32,6 +32,7 @@ using Modulus.Storage;
 [ApiController]
 [Route("account")]
 [HostTenantContext]
+[RefuseAgentTokens]
 public class AccountController<TUser>(
     UserManager<TUser> userManager,
     SignInManager<TUser> signInManager,

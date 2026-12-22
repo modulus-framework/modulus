@@ -32,6 +32,28 @@ internal sealed class EfMessageOutbox<TContext>(TContext db) : IMessageOutbox
         return deleted > 0;
     }
 
+    private static long s_lastEnqueued;
+
+    // Strictly increasing by at least a microsecond (the coarsest precision of the supported databases), so two rows
+    // added by this process never tie and dispatch keeps their order.
+    private static DateTime NextEnqueueTime()
+    {
+        while (true)
+        {
+            var last = Interlocked.Read(ref s_lastEnqueued);
+            var next = Math.Max(DateTime.UtcNow.Ticks, last + 10);
+            if (Interlocked.CompareExchange(ref s_lastEnqueued, next, last) == last)
+            {
+                return new DateTime(next, DateTimeKind.Utc);
+            }
+        }
+    }
+
+    private static string? PartitionKeyOf(MessageEnvelope envelope) =>
+        envelope.Headers.TryGetValue(MessagingHeaders.PartitionKey, out var key)
+            ? key[..Math.Min(key.Length, MessagingOutboxModelBuilderExtensions.PartitionKeyLength)]
+            : null;
+
     private Task Insert(MessageEnvelope envelope, DateTime? deliverAt, Guid? scheduleToken)
     {
         ArgumentNullException.ThrowIfNull(envelope);
@@ -44,7 +66,8 @@ internal sealed class EfMessageOutbox<TContext>(TContext db) : IMessageOutbox
             MessageType = envelope.WireType ?? MessageUrn.Of(type),
             Body = JsonSerializer.Serialize(envelope.Message, type),
             Headers = JsonSerializer.Serialize(new Dictionary<string, string>(envelope.Headers, StringComparer.Ordinal)),
-            EnqueuedAt = DateTime.UtcNow,
+            EnqueuedAt = NextEnqueueTime(),
+            PartitionKey = PartitionKeyOf(envelope),
             DeliverAt = deliverAt,
             ScheduleToken = scheduleToken,
         });

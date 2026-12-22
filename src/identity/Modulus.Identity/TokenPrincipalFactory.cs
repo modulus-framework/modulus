@@ -129,6 +129,10 @@ internal static class TokenPrincipalFactory
         UserManager<TUser> userManager, ClaimsPrincipal grant)
         where TUser : ModulusUser
     {
+        // The rebuilt principal is the person's alone: rebuilding an agent's token would drop its cap.
+        if (AgentTokens.IsAgent(grant))
+            return null;
+
         var subject = grant.GetClaim(OpenIddictConstants.Claims.Subject);
         var user = string.IsNullOrWhiteSpace(subject) ? null : await userManager.FindByIdAsync(subject);
 

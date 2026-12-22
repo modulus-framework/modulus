@@ -33,3 +33,10 @@ static Modulus.Messaging.Outbox.Npgsql.MessagingNpgsqlOutboxExtensions.AddModulu
 static Modulus.Messaging.Outbox.Npgsql.MessagingNpgsqlOutboxExtensions.AddModulusMessagingNpgsqlUnitOfWork(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Modulus.Messaging.Outbox.Npgsql.MessagingNpgsqlOutboxExtensions.OutboxSchemaScript(string! table = "messaging_outbox") -> string!
 static Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxDispatch.DispatchOnceAsync(Npgsql.NpgsqlDataSource! dataSource, Modulus.Messaging.IMessageTransport! transport, Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxOptions! options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
+Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxOptions.MaxSendAttempts.get -> int
+Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxOptions.MaxSendAttempts.set -> void
+Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxOptions.RetryDelay.get -> System.TimeSpan
+Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxOptions.RetryDelay.set -> void
+Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxOptions.MaxRetryDelay.get -> System.TimeSpan
+Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxOptions.MaxRetryDelay.set -> void
+static Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxDispatch.DispatchOnceAsync(Npgsql.NpgsqlDataSource! dataSource, Modulus.Messaging.IMessageTransport! transport, Modulus.Messaging.Outbox.Npgsql.NpgsqlOutboxOptions! options, Microsoft.Extensions.Logging.ILogger! logger, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!

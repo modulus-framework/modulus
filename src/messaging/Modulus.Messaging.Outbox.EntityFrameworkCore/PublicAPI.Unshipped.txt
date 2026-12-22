@@ -1,1 +1,16 @@
 #nullable enable
+Modulus.Messaging.Outbox.EntityFrameworkCore.EfOutboxOptions.MaxSendAttempts.get -> int
+Modulus.Messaging.Outbox.EntityFrameworkCore.EfOutboxOptions.MaxSendAttempts.set -> void
+Modulus.Messaging.Outbox.EntityFrameworkCore.EfOutboxOptions.RetryDelay.get -> System.TimeSpan
+Modulus.Messaging.Outbox.EntityFrameworkCore.EfOutboxOptions.RetryDelay.set -> void
+Modulus.Messaging.Outbox.EntityFrameworkCore.EfOutboxOptions.MaxRetryDelay.get -> System.TimeSpan
+Modulus.Messaging.Outbox.EntityFrameworkCore.EfOutboxOptions.MaxRetryDelay.set -> void
+Modulus.Messaging.Outbox.EntityFrameworkCore.OutboxRecord.Attempts.get -> int
+Modulus.Messaging.Outbox.EntityFrameworkCore.OutboxRecord.Attempts.set -> void
+Modulus.Messaging.Outbox.EntityFrameworkCore.OutboxRecord.NextAttemptAt.get -> System.DateTime?
+Modulus.Messaging.Outbox.EntityFrameworkCore.OutboxRecord.NextAttemptAt.set -> void
+Modulus.Messaging.Outbox.EntityFrameworkCore.OutboxRecord.PartitionKey.get -> string?
+Modulus.Messaging.Outbox.EntityFrameworkCore.OutboxRecord.PartitionKey.set -> void
+Modulus.Messaging.Outbox.EntityFrameworkCore.OutboxRecord.LastError.get -> string?
+Modulus.Messaging.Outbox.EntityFrameworkCore.OutboxRecord.LastError.set -> void
+static Modulus.Messaging.Outbox.EntityFrameworkCore.OutboxDispatch.DispatchOnceAsync<TContext>(TContext! db, Modulus.Messaging.IMessageTransport! transport, Modulus.Messaging.Outbox.EntityFrameworkCore.EfOutboxOptions! options, Microsoft.Extensions.Logging.ILogger! logger, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!

@@ -79,7 +79,11 @@ src/
                  Modulus.Sagas (Rebus saga orchestration),
                  Modulus.Webhooks (signed outgoing webhooks for integration events),
                  Modulus.Realtime (SSE / SignalR push of integration events) +
-                 Modulus.Realtime.Redis (multi-node backplane)
+                 Modulus.Realtime.Redis (multi-node backplane),
+                 Modulus.Messaging (a second, self-contained bus: consumers, retries, sagas, request/reply,
+                 encryption) with Transports.{InMemory,PostgreSql,RabbitMQ}, Outbox.{EntityFrameworkCore,Npgsql},
+                 Inbox.{EntityFrameworkCore,Npgsql}, Sagas.{EntityFrameworkCore,PostgreSql}, .Management,
+                 .Modulus (tenant hand-over), .Testing; Modulus.Identity.Messaging
   platform/      Modulus.Platform (MultiTenancy + Authorization +
                  BackgroundJobs (+ Quartz: Modulus.BackgroundJobs.Quartz) + in-memory Caching + local Storage +
                  in-process SignalR — NO heavy cloud SDKs). Cloud providers are
@@ -106,7 +110,8 @@ src/
                  Modulus.Secrets.AzureKeyVault (Azure Key Vault read path, DefaultAzureCredential; no writer),
                  Modulus.Media (+ .EntityFrameworkCore: validated uploads, tenant-scoped metadata),
                  Modulus.Localization.EntityFrameworkCore (runtime-edited translations),
-                 Modulus.Notifications.EntityFrameworkCore (notification inbox + channel preferences).
+                 Modulus.Notifications.EntityFrameworkCore (notification inbox + channel preferences),
+                 Modulus.Search (OpenSearch/Solr, tenant-isolated), Modulus.Storage.GoogleCloud.
   analytics/     Analytics Integration Layer (plan and status: docs/ANALYTICS_PROGRESS.md).
                  Modulus.Analytics (dataset/field contracts, catalog, sink interface, masking),
                  .EntityFrameworkCore (durable queue, resumable backfill, delivery worker),
@@ -130,6 +135,11 @@ tests/
   unit/          xUnit + NSubstitute + FluentAssertions
   integration/   xUnit + Testcontainers (Docker required)
 ```
+
+## Two messaging stacks
+
+`Modulus.Events`/`Outbox`/`Inbox`/`EventBus.*`/`Sagas` (module integration events) and `Modulus.Messaging*` (a standalone bus) are
+separate, with separate outbox tables and options. A fix to one stack's delivery guarantees usually needs checking in the other.
 
 ## Module system
 
@@ -1199,6 +1209,13 @@ isolation, hash-chained security audit, probe suite), and the provider integrati
 - **Known gaps (open).**
   - Identity tables are not opt-in, as noted above.
 
+- **Agent tokens never manage the person.** A token with `act` (token exchange) is the person as subject, capped by the agent's role.
+  Anything that changes the person's account or issues new tokens for them would drop the cap: `[RefuseAgentTokens]` (controllers) or
+  `AgentTokens.IsAgent` (filters) in `Modulus.Identity`, and `TokenPrincipalFactory.RevalidateAsync` refuses such a grant. Apply the same
+  to any new self-service endpoint.
+  **Not capped:** the token keeps the person's roles (the permission resolver needs them), so a plain role check (`[Authorize(Roles = ...)]`,
+  REPR `Roles(...)`, `ICurrentUser.IsInRole`) lets an agent through. Guard anything an agent must not do with a permission, not a role.
+
 ## Cross-surface errors, REST completeness, performance (audit remediation)
 
 - **One error catalog.** `ModulusErrorCatalog.Classify(Exception)` (Core) is the single exception → kind/code table used by
@@ -1786,6 +1803,7 @@ platform package; the platform is read-only, so only queries are exposed. The pl
 ## Release notes for maintainers
 
 - **Releasing the framework:** bump `VersionPrefix` (`build/Modulus.Packaging.props`), `FrameworkVersion` (`cli/Services/Models.cs`) and `website/docs/cli/version.md`, move the changelog entry, commit, push `main`, then push a `v<version>` tag. `release.yml` builds, tests, packs, attests and publishes. Do not move a tag that has published packages: make a new version.
+- **Coverage in CI uses `build/coverage.runsettings`** (single hit, Modulus assemblies only). Counting every hit made the unit test step take about five hours; do not turn it off.
 - **Pack restores and builds again** (no `--no-build`): `Modulus.Cli.Integration.Tests` packs the solution with `-p:ModulusTargetFrameworks=net10.0`, which re-restores every project and leaves `project.assets.json` without `net11.0`. A later `pack --no-build` fails.
 - **Test assemblies keep real source paths** (`DeterministicSourcePaths=false` in `build/Modulus.Test.props`): a CI build maps paths to `/_/`, which breaks tests that locate the repository from `[CallerFilePath]`.
 - **Service decoration:** `services.Decorate<TService, TDecorator>()`, `Decorate<TService>((inner, sp) => ...)` and `TryDecorate<,>()` (`Modulus.Core.Decoration`); call from `PostConfigureServices`, closed types only.

@@ -17,41 +17,73 @@ internal static class NpgsqlOutboxSql
             schedule_token uuid NULL,
             lock_token uuid NULL,
             locked_until timestamptz NULL,
-            parked boolean NOT NULL DEFAULT false
+            parked boolean NOT NULL DEFAULT false,
+            attempts integer NOT NULL DEFAULT 0,
+            next_attempt_at timestamptz NULL,
+            partition_key text NULL,
+            last_error text NULL
         );
+        ALTER TABLE {table} ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0;
+        ALTER TABLE {table} ADD COLUMN IF NOT EXISTS next_attempt_at timestamptz NULL;
+        ALTER TABLE {table} ADD COLUMN IF NOT EXISTS partition_key text NULL;
+        ALTER TABLE {table} ADD COLUMN IF NOT EXISTS last_error text NULL;
         CREATE INDEX IF NOT EXISTS {table}_ready_idx ON {table} (enqueued_at, id) WHERE NOT parked;
         CREATE INDEX IF NOT EXISTS {table}_schedule_idx ON {table} (schedule_token) WHERE schedule_token IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS {table}_partition_idx ON {table} (endpoint, partition_key, id) WHERE partition_key IS NOT NULL;
         """;
 
     public static string Insert(string table) =>
         $"""
-        INSERT INTO {table} (message_id, endpoint, consumer_key, message_type, body, headers, deliver_at, schedule_token)
-        VALUES (@message_id, @endpoint, @consumer_key, @message_type, @body, @headers, @deliver_at, @schedule_token)
+        INSERT INTO {table} (message_id, endpoint, consumer_key, message_type, body, headers, deliver_at, schedule_token, partition_key)
+        VALUES (@message_id, @endpoint, @consumer_key, @message_type, @body, @headers, @deliver_at, @schedule_token, @partition_key)
         """;
 
     public static string CancelScheduled(string table) =>
         $"DELETE FROM {table} WHERE schedule_token = @schedule_token AND lock_token IS NULL";
 
-    /// <summary>Claims up to @batch ready rows under a lease, skipping rows another dispatcher holds (FOR UPDATE SKIP LOCKED).</summary>
+    /// <summary>
+    /// Claims up to @batch ready rows under a lease, skipping rows another dispatcher holds (FOR UPDATE SKIP LOCKED). A
+    /// row with a partition key waits until every earlier due row of its endpoint and key is gone, which keeps order.
+    /// </summary>
     public static string Claim(string table) => $"""
         WITH claimed AS (
-            SELECT id FROM {table}
-            WHERE NOT parked
-              AND (locked_until IS NULL OR locked_until < now())
-              AND (deliver_at IS NULL OR deliver_at <= now())
-            ORDER BY enqueued_at, id
+            SELECT q.id FROM {table} AS q
+            WHERE NOT q.parked
+              AND (q.locked_until IS NULL OR q.locked_until < now())
+              AND (q.deliver_at IS NULL OR q.deliver_at <= now())
+              AND (q.next_attempt_at IS NULL OR q.next_attempt_at <= now())
+              AND (q.partition_key IS NULL OR NOT EXISTS (
+                    SELECT 1 FROM {table} AS p
+                    WHERE p.endpoint = q.endpoint
+                      AND p.partition_key = q.partition_key
+                      AND NOT p.parked
+                      AND (p.deliver_at IS NULL OR p.deliver_at <= now())
+                      AND p.id < q.id))
+            ORDER BY q.enqueued_at, q.id
             LIMIT @batch
-            FOR UPDATE SKIP LOCKED)
+            FOR UPDATE OF q SKIP LOCKED)
         UPDATE {table} AS o
         SET lock_token = @token,
             locked_until = now() + (@lease_ms * interval '1 millisecond')
         FROM claimed
         WHERE o.id = claimed.id
-        RETURNING o.id, o.message_id, o.endpoint, o.consumer_key, o.message_type, o.body, o.headers
+        RETURNING o.id, o.message_id, o.endpoint, o.consumer_key, o.message_type, o.body, o.headers, o.attempts
         """;
 
-    public static string Park(string table) =>
-        $"UPDATE {table} SET parked = true, lock_token = NULL, locked_until = NULL WHERE id = @id AND lock_token = @token";
+    /// <summary>Records a failed row: parked when @delay_ms is null, else tried again after that delay.</summary>
+    public static string Fail(string table) => $"""
+        UPDATE {table}
+        SET attempts = @attempts,
+            last_error = @error,
+            parked = @delay_ms IS NULL,
+            next_attempt_at = now() + (@delay_ms * interval '1 millisecond'),
+            lock_token = NULL,
+            locked_until = NULL
+        WHERE id = @id AND lock_token = @token
+        """;
+
+    public static string Release(string table) =>
+        $"UPDATE {table} SET lock_token = NULL, locked_until = NULL WHERE id = @id AND lock_token = @token";
 
     public static string Delete(string table) =>
         $"DELETE FROM {table} WHERE id = @id AND lock_token = @token";

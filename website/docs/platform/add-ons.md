@@ -16,6 +16,8 @@ These packages are opt-in. Each adds one capability to an existing host and keep
 services.AddModulusOpenSearch(builder.Configuration);   // or AddModulusSolr
 ```
 
+In an app with tenants, each company reaches only its own documents: they are stored under a tenant-prefixed id with a reserved `modulus_tenant` field, and the provider filters on it. The host sees only documents that belong to no company. Documents indexed without a company (or before this applied) are invisible to companies, so index them inside their company. `Search:IsolateTenants: false` turns this off. Filter field names may hold letters, digits, `_`, `-` and `.` only.
+
 From the CLI: [`modulus add-search`](../cli/add-search).
 
 ## Media

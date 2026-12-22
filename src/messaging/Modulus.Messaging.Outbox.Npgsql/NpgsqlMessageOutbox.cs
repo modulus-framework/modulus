@@ -38,6 +38,10 @@ internal sealed class NpgsqlMessageOutbox(INpgsqlUnitOfWork unitOfWork, string t
         });
         command.Parameters.Add(new NpgsqlParameter("deliver_at", NpgsqlDbType.TimestampTz) { Value = (object?)deliverAt?.UtcDateTime ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("schedule_token", NpgsqlDbType.Uuid) { Value = (object?)scheduleToken ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("partition_key", NpgsqlDbType.Text)
+        {
+            Value = envelope.Headers.TryGetValue(MessagingHeaders.PartitionKey, out var partitionKey) ? partitionKey : DBNull.Value,
+        });
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

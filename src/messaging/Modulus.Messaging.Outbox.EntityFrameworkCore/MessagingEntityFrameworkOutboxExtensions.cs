@@ -20,9 +20,10 @@ public static class MessagingEntityFrameworkOutboxExtensions
         ArgumentNullException.ThrowIfNull(services);
         var options = new EfOutboxOptions();
         configure?.Invoke(options);
-        if (options.PollInterval <= TimeSpan.Zero || options.LeaseDuration <= TimeSpan.Zero || options.BatchSize <= 0)
+        if (options.PollInterval <= TimeSpan.Zero || options.LeaseDuration <= TimeSpan.Zero || options.BatchSize <= 0 ||
+            options.MaxSendAttempts <= 0 || options.RetryDelay <= TimeSpan.Zero || options.MaxRetryDelay < options.RetryDelay)
         {
-            throw new ArgumentException("Outbox poll interval, lease duration and batch size must be positive.");
+            throw new ArgumentException("Outbox poll interval, lease duration, batch size, attempts and retry delays must be positive, and the longest delay not below the first.");
         }
 
         services.AddScoped<IMessageOutbox>(sp => new EfMessageOutbox<TContext>(sp.GetRequiredService<TContext>()));

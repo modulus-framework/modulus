@@ -102,6 +102,7 @@ public sealed class KeyRingAndProtectorTests
         finally
         {
             File.Delete(path);
+            File.Delete(path + ".lock");
         }
     }
 
@@ -187,5 +188,33 @@ public sealed class KeyRingAndProtectorTests
         Parallel.For(0, 32, _ => ring.CurrentKeyId.Should().NotBeNull());
 
         store.Load().Should().HaveCount(1);
+    }
+
+    [Fact]
+    public void Nodes_that_create_and_rotate_together_keep_every_key()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "modulus-ring-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            // Each node has its own store and ring over one file, as separate processes would.
+            var nodes = Enumerable.Range(0, 8).Select(_ => Ring(new FileDataKeyRingStore(path))).ToArray();
+            var values = new System.Collections.Concurrent.ConcurrentBag<string>();
+            var threads = nodes.Select((node, i) => new Thread(() =>
+            {
+                values.Add(Protector(node).Protect("kept"));
+                node.Rotate();
+                values.Add(Protector(node).Protect("kept"));
+            })).ToList();
+            threads.ForEach(t => t.Start());
+            threads.ForEach(t => t.Join());
+
+            var reader = Protector(Ring(new FileDataKeyRingStore(path), create: false));
+            values.Should().HaveCount(16).And.AllSatisfy(v => reader.Unprotect(v).Should().Be("kept"));
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".lock");
+        }
     }
 }

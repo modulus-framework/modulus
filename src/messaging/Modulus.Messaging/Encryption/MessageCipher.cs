@@ -37,9 +37,17 @@ internal static class MessageCipher
     }
 
     /// <summary>
-    /// The message id, endpoint, consumer key and type of the envelope. A body moved to another message, endpoint or
-    /// consumer, or read as another type, fails to open.
+    /// The message id, endpoint, consumer key, type and tenant of the envelope. A body moved to another message, endpoint,
+    /// consumer or company, or read as another type, fails to open. A message without a tenant binds none.
     /// </summary>
-    internal static byte[] AssociatedData(MessageEnvelope envelope, string typeName) =>
-        Encoding.UTF8.GetBytes(string.Join('|', envelope.MessageId.ToString("N"), envelope.Endpoint, envelope.ConsumerKey ?? string.Empty, typeName));
+    internal static byte[] AssociatedData(MessageEnvelope envelope, string typeName, bool bindTenant = true)
+    {
+        var data = string.Join('|', envelope.MessageId.ToString("N"), envelope.Endpoint, envelope.ConsumerKey ?? string.Empty, typeName);
+        if (bindTenant && envelope.Headers.TryGetValue(MessagingHeaders.TenantId, out var tenant) && tenant.Length > 0)
+        {
+            data += "|tenant:" + tenant;
+        }
+
+        return Encoding.UTF8.GetBytes(data);
+    }
 }

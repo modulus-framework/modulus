@@ -43,7 +43,18 @@ public static class PostQuantumServiceCollectionExtensions
 
         var hasRecipient = !string.IsNullOrWhiteSpace(snapshot.RecipientPublicKey) && !string.IsNullOrWhiteSpace(snapshot.RecipientPrivateKey);
         if (!hasRecipient)
+        {
+            // Half-filled settings mean encryption was wanted. Registering nothing would store personal data in plaintext.
+            if (!string.IsNullOrWhiteSpace(snapshot.RecipientPublicKey) || !string.IsNullOrWhiteSpace(snapshot.RecipientPrivateKey)
+                || !string.IsNullOrWhiteSpace(snapshot.KeyRingFile) || snapshot.AllowInMemoryKeyRing)
+            {
+                throw new InvalidOperationException(
+                    "Cryptography:PostQuantum is set up for data encryption but needs both RecipientPublicKey and RecipientPrivateKey. "
+                    + "Supply the missing one, or remove the key ring settings to use signing only.");
+            }
+
             return services;
+        }
 
         services.TryAddSingleton<IDataKeyRingStore>(sp =>
         {
@@ -63,7 +74,28 @@ public static class PostQuantumServiceCollectionExtensions
             return new DataKeyRing(sp.GetRequiredService<IDataKeyRingStore>(), options.RecipientPublicKey!, options.RecipientPrivateKey!, create,
                 sp.GetRequiredService<TimeProvider>());
         });
-        services.Replace(ServiceDescriptor.Singleton<IPersonalDataProtector, PostQuantumPersonalDataProtector>());
+        KeepPreviousProtector(services);
+        services.Replace(ServiceDescriptor.Singleton<IPersonalDataProtector>(sp => new PostQuantumPersonalDataProtector(
+            sp.GetRequiredService<IDataKeyRing>(),
+            sp.GetRequiredService<IOptions<PostQuantumCryptographyOptions>>(),
+            sp.GetKeyedService<IPersonalDataProtector>(PreviousProtectorKey))));
         return services;
+    }
+
+    internal const string PreviousProtectorKey = "modulus.previous-personal-data-protector";
+
+    // The protector registered before this one still reads the values it wrote.
+    private static void KeepPreviousProtector(IServiceCollection services)
+    {
+        var previous = services.LastOrDefault(d => d.ServiceType == typeof(IPersonalDataProtector) && !d.IsKeyedService);
+        if (previous is null || services.Any(d => d.ServiceType == typeof(IPersonalDataProtector) && d.IsKeyedService))
+            return;
+
+        if (previous.ImplementationInstance is { } instance)
+            services.AddKeyedSingleton(typeof(IPersonalDataProtector), PreviousProtectorKey, instance);
+        else if (previous.ImplementationFactory is { } factory)
+            services.AddKeyedSingleton<IPersonalDataProtector>(PreviousProtectorKey, (sp, _) => (IPersonalDataProtector)factory(sp));
+        else if (previous.ImplementationType is { } type)
+            services.AddKeyedSingleton(typeof(IPersonalDataProtector), PreviousProtectorKey, type);
     }
 }

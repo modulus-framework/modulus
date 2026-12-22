@@ -22,7 +22,7 @@ internal sealed class OutboxDispatcherService<TContext>(
                 await using var scope = scopes.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<TContext>();
                 var transport = scope.ServiceProvider.GetRequiredService<IMessageTransport>();
-                sent = await OutboxDispatch.DispatchOnceAsync(db, transport, options.BatchSize, options.LeaseDuration, stoppingToken)
+                sent = await OutboxDispatch.DispatchOnceAsync(db, transport, options, logger, stoppingToken)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

@@ -6,6 +6,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Modulus.Core.Abstractions;
 using Modulus.Search;
 using Xunit;
 
@@ -266,4 +267,63 @@ public sealed class SearchProviderTests
 
     private static IOptions<SearchOptions> Options(bool refresh = false)
         => Microsoft.Extensions.Options.Options.Create(new SearchOptions { BaseUrl = "https://search.example.com/", RefreshOnWrite = refresh });
+
+    private sealed class Tenant(Guid? id) : ICurrentTenant
+    {
+        public Guid? TenantId => id;
+        public string? TenantSlug => null;
+        public bool IsAvailable => id is not null;
+        public bool IsHost => id is null;
+        public IDisposable Change(TenantInfo? tenant) => throw new NotSupportedException();
+    }
+
+    private static readonly Guid Company = Guid.Parse("11111111-2222-3333-4444-555555555555");
+    private const string CompanyKey = "11111111222233334444555555555555";
+
+    [Fact]
+    public async Task A_companys_documents_are_stamped_prefixed_and_filtered()
+    {
+        const string response = """{"hits":{"total":1,"hits":[{"_id":"11111111222233334444555555555555:p-1","_source":{"name":"a","modulus_tenant":"x"}}]}}""";
+        var handler = new ScriptedHandler((HttpStatusCode.OK, "{}"), (HttpStatusCode.OK, response), (HttpStatusCode.OK, "{}"));
+        var index = new OpenSearchIndex(Client(handler), Options(), new Tenant(Company));
+
+        await index.IndexAsync("products", "p-1", Doc(("name", "a"), ("modulus_tenant", "someone-else")));
+        var found = await index.SearchAsync("products", new SearchQuery { Filters = new Dictionary<string, string> { ["modulus_tenant"] = "someone-else" } });
+        await index.DeleteAsync("products", "p-1");
+
+        handler.Sent[0].Url.Should().Be($"/products/_doc/{CompanyKey}%3Ap-1");
+        handler.Sent[0].Body.Should().Contain(CompanyKey).And.NotContain("someone-else");
+        handler.Sent[1].Body.Should().Contain($"\"modulus_tenant\":\"{CompanyKey}\"");
+        handler.Sent[2].Url.Should().Be($"/products/_doc/{CompanyKey}%3Ap-1");
+        found.Hits.Single().Id.Should().Be("p-1");
+        found.Hits.Single().Document.TryGetProperty("modulus_tenant", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task The_host_sees_only_documents_of_no_company_and_cannot_write_over_one()
+    {
+        var handler = new ScriptedHandler((HttpStatusCode.OK, """{"response":{"numFound":0,"docs":[]}}"""));
+        var index = new SolrIndex(Client(handler), Options(), new Tenant(null));
+
+        await index.SearchAsync("products", new SearchQuery());
+        var overwrite = () => index.IndexAsync("products", CompanyKey + ":p-1", Doc(("name", "a")));
+
+        Uri.UnescapeDataString(handler.Sent.Single().Url).Should().Contain("fq=-modulus_tenant_s:[* TO *]");
+        await overwrite.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Theory]
+    [InlineData("{!xmlparser}name")]
+    [InlineData("name:x OR id")]
+    [InlineData("")]
+    public async Task A_filter_name_that_is_not_a_plain_field_is_refused(string name)
+    {
+        var handler = new ScriptedHandler();
+        var index = new SolrIndex(Client(handler), Options());
+
+        var act = () => index.SearchAsync("products", new SearchQuery { Filters = new Dictionary<string, string> { [name] = "x" } });
+
+        await act.Should().ThrowAsync<ArgumentException>();
+        handler.Sent.Should().BeEmpty();
+    }
 }

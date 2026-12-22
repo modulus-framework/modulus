@@ -16,7 +16,10 @@ public interface IDataKeyRingStore
     /// <summary>All keys, oldest first.</summary>
     IReadOnlyList<WrappedDataKey> Load();
 
-    /// <summary>Adds a key. Never rewrites or removes an existing one.</summary>
+    /// <summary>
+    /// Adds a key. Never rewrites or removes an existing one, and keeps every key when several processes add at once: a
+    /// lost key makes the values encrypted under it unreadable for good.
+    /// </summary>
     void Add(WrappedDataKey key);
 }
 
@@ -42,7 +45,11 @@ public sealed class InMemoryDataKeyRingStore : IDataKeyRingStore
     }
 }
 
-/// <summary>A key ring in one JSON file. Writes go to a temporary file first, so a crash never leaves a half-written ring.</summary>
+/// <summary>
+/// A key ring in one JSON file. Writes go to a temporary file first, so a crash never leaves a half-written ring, and are
+/// serialized across processes with a <c>.lock</c> file beside it. The file system must honour file locks: on a network share
+/// that does not, create and rotate keys from one job.
+/// </summary>
 public sealed class FileDataKeyRingStore(string path) : IDataKeyRingStore
 {
     private readonly Lock _gate = new();
@@ -62,16 +69,33 @@ public sealed class FileDataKeyRingStore(string path) : IDataKeyRingStore
         ArgumentNullException.ThrowIfNull(key);
         lock (_gate)
         {
+            var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+            using var exclusive = LockAcrossProcesses();
             var keys = Read().ToList();
             if (keys.Any(k => k.KeyId == key.KeyId))
                 throw new InvalidOperationException($"The key ring already has a key named '{key.KeyId}'.");
             keys.Add(key);
-            var directory = Path.GetDirectoryName(Path.GetFullPath(path));
-            if (!string.IsNullOrEmpty(directory))
-                Directory.CreateDirectory(directory);
-            var temporary = path + ".tmp";
+            var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(keys.Select(k => new Entry(k.KeyId, k.CreatedAt, Convert.ToBase64String(k.Envelope)))));
             File.Move(temporary, path, overwrite: true);
+        }
+    }
+
+    private FileStream LockAcrossProcesses()
+    {
+        var deadline = Environment.TickCount64 + 30_000;
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (Environment.TickCount64 < deadline)
+            {
+                Thread.Sleep(20);
+            }
         }
     }
 
@@ -115,6 +139,9 @@ internal sealed class DataKeyRing(IDataKeyRingStore store, string recipientPubli
             lock (_gate)
             {
                 Ensure();
+                // Another process may have created the first key since the ring was loaded.
+                if (_order.Count == 0)
+                    Reload();
                 if (_order.Count == 0)
                 {
                     if (!createWhenEmpty)
@@ -184,7 +211,8 @@ internal sealed class DataKeyRing(IDataKeyRingStore store, string recipientPubli
     private string AddKey()
     {
         var created = clock.GetUtcNow();
-        var id = "k" + (_order.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + created.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        // Random, not a count: two processes that add a key at the same time must not give different keys one name.
+        var id = "k" + created.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
         var key = RandomNumberGenerator.GetBytes(32);
         store.Add(new WrappedDataKey(id, created, HybridEnvelope.Seal(recipientPublicKey, key, Aad(id))));
         _keys![id] = key;

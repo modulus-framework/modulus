@@ -9,7 +9,7 @@ Modulus.Search.OpenSearchIndex
 Modulus.Search.OpenSearchIndex.DeleteAsync(string! index, string! id, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Modulus.Search.OpenSearchIndex.EnsureIndexAsync(string! index, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Modulus.Search.OpenSearchIndex.IndexAsync(string! index, string! id, System.Collections.Generic.IReadOnlyDictionary<string!, object?>! document, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Modulus.Search.OpenSearchIndex.OpenSearchIndex(System.Net.Http.HttpClient! http, Microsoft.Extensions.Options.IOptions<Modulus.Search.SearchOptions!>! options) -> void
+Modulus.Search.OpenSearchIndex.OpenSearchIndex(System.Net.Http.HttpClient! http, Microsoft.Extensions.Options.IOptions<Modulus.Search.SearchOptions!>! options, Modulus.Core.Abstractions.ICurrentTenant? currentTenant = null) -> void
 Modulus.Search.OpenSearchIndex.SearchAsync(string! index, Modulus.Search.SearchQuery! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Modulus.Search.SearchResult!>!
 Modulus.Search.SearchExtensions
 Modulus.Search.SearchHit
@@ -57,7 +57,7 @@ Modulus.Search.SolrIndex.DeleteAsync(string! index, string! id, System.Threading
 Modulus.Search.SolrIndex.EnsureIndexAsync(string! index, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Modulus.Search.SolrIndex.IndexAsync(string! index, string! id, System.Collections.Generic.IReadOnlyDictionary<string!, object?>! document, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Modulus.Search.SolrIndex.SearchAsync(string! index, Modulus.Search.SearchQuery! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Modulus.Search.SearchResult!>!
-Modulus.Search.SolrIndex.SolrIndex(System.Net.Http.HttpClient! http, Microsoft.Extensions.Options.IOptions<Modulus.Search.SearchOptions!>! options) -> void
+Modulus.Search.SolrIndex.SolrIndex(System.Net.Http.HttpClient! http, Microsoft.Extensions.Options.IOptions<Modulus.Search.SearchOptions!>! options, Modulus.Core.Abstractions.ICurrentTenant? currentTenant = null) -> void
 override Modulus.Search.SearchHit.Equals(object? obj) -> bool
 override Modulus.Search.SearchHit.GetHashCode() -> int
 override Modulus.Search.SearchHit.ToString() -> string!
@@ -75,3 +75,5 @@ static Modulus.Search.SearchQuery.operator !=(Modulus.Search.SearchQuery? left, 
 static Modulus.Search.SearchQuery.operator ==(Modulus.Search.SearchQuery? left, Modulus.Search.SearchQuery? right) -> bool
 static Modulus.Search.SearchResult.operator !=(Modulus.Search.SearchResult? left, Modulus.Search.SearchResult? right) -> bool
 static Modulus.Search.SearchResult.operator ==(Modulus.Search.SearchResult? left, Modulus.Search.SearchResult? right) -> bool
+Modulus.Search.SearchOptions.IsolateTenants.get -> bool
+Modulus.Search.SearchOptions.IsolateTenants.set -> void

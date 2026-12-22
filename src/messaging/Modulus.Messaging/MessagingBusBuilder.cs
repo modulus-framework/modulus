@@ -27,6 +27,7 @@ public sealed class MessagingBusBuilder
     private bool _replyFaultReceiverAdded;
     private int _maxMessageBytes = DefaultMaxMessageBytes;
     private bool _deployOnly;
+    private bool _acceptUnboundEncryptedTenant;
     private Func<Type, string> _wireNames = MessageUrn.Of;
 
     /// <summary>
@@ -167,6 +168,17 @@ public sealed class MessagingBusBuilder
         return this;
     }
 
+    /// <summary>
+    /// Also opens encrypted messages sealed by an earlier build, whose tenant header was not authenticated. Use it only
+    /// while such messages drain after an upgrade: it lets whoever can write to the broker set the tenant of an encrypted
+    /// message that had none.
+    /// </summary>
+    public MessagingBusBuilder AcceptUnboundEncryptedTenant()
+    {
+        _acceptUnboundEncryptedTenant = true;
+        return this;
+    }
+
     public MessagingBusBuilder UseDeployOnly()
     {
         _deployOnly = true;
@@ -280,6 +292,6 @@ public sealed class MessagingBusBuilder
                 return c.Registration with { Options = effective };
             })
             .ToArray();
-        return new MessagingOptions(consumers, _transportFactory, _replyEndpoint, _maxMessageBytes, _filters.ToArray(), _observers.ToArray(), _deployOnly, MessageTypes, _wireNames);
+        return new MessagingOptions(consumers, _transportFactory, _replyEndpoint, _maxMessageBytes, _filters.ToArray(), _observers.ToArray(), _deployOnly, MessageTypes, _wireNames, _acceptUnboundEncryptedTenant);
     }
 }

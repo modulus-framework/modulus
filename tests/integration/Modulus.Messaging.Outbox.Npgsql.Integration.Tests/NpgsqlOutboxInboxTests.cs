@@ -210,6 +210,72 @@ public sealed class NpgsqlOutboxInboxTests(NpgsqlBroker database) : IClassFixtur
         cancelled.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task A_refused_message_waits_and_is_parked_without_holding_back_the_others()
+    {
+        var endpoint = Endpoint();
+        await using var host = await StartHost(endpoint);
+        await using (var scope = host.Provider.CreateAsyncScope())
+        {
+            var uow = scope.ServiceProvider.GetRequiredService<INpgsqlUnitOfWork>();
+            await uow.BeginAsync(CancellationToken.None);
+            var bus = scope.ServiceProvider.GetRequiredService<IBus>();
+            await bus.Send(new Uri("queue:refused"), new Ping(Guid.NewGuid()));
+            for (var i = 0; i < 3; i++)
+            {
+                await bus.Publish(new Ping(Guid.NewGuid()));
+            }
+
+            await uow.CommitAsync(CancellationToken.None);
+        }
+
+        var transport = new RefusingTransport(host.Provider.GetRequiredService<IMessageTransport>());
+        var options = new NpgsqlOutboxOptions { MaxSendAttempts = 2, RetryDelay = TimeSpan.FromMilliseconds(50), MaxRetryDelay = TimeSpan.FromMilliseconds(50) };
+
+        (await NpgsqlOutboxDispatch.DispatchOnceAsync(database.DataSource(), transport, options, CancellationToken.None)).Should().Be(3);
+        await Task.Delay(200);
+        await NpgsqlOutboxDispatch.DispatchOnceAsync(database.DataSource(), transport, options, CancellationToken.None);
+
+        await using var command = database.DataSource().CreateCommand("SELECT count(*) FROM messaging_outbox WHERE parked AND attempts = 2 AND last_error IS NOT NULL");
+        ((long)(await command.ExecuteScalarAsync())!).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_schema_script_upgrades_a_table_without_the_retry_columns()
+    {
+        var table = $"old_outbox_{Guid.NewGuid():N}";
+        await using (var create = database.DataSource().CreateCommand($"""
+            CREATE TABLE {table} (id bigserial PRIMARY KEY, message_id uuid NOT NULL, endpoint text NOT NULL, consumer_key text NULL,
+                message_type text NOT NULL, body text NOT NULL, headers text NOT NULL, enqueued_at timestamptz NOT NULL DEFAULT now(),
+                deliver_at timestamptz NULL, schedule_token uuid NULL, lock_token uuid NULL, locked_until timestamptz NULL,
+                parked boolean NOT NULL DEFAULT false)
+            """))
+        {
+            await create.ExecuteNonQueryAsync();
+        }
+
+        await using (var upgrade = database.DataSource().CreateCommand(MessagingNpgsqlOutboxExtensions.OutboxSchemaScript(table)))
+        {
+            await upgrade.ExecuteNonQueryAsync();
+        }
+
+        await using var columns = database.DataSource().CreateCommand(
+            $"SELECT count(*) FROM information_schema.columns WHERE table_name = '{table}' AND column_name IN ('attempts', 'next_attempt_at', 'partition_key', 'last_error')");
+        ((long)(await columns.ExecuteScalarAsync())!).Should().Be(4);
+    }
+
+    private sealed class RefusingTransport(IMessageTransport inner) : IMessageTransport
+    {
+        public Task Send(MessageEnvelope envelope, CancellationToken cancellationToken) =>
+            envelope.Endpoint == "refused" ? throw new InvalidOperationException("refused") : inner.Send(envelope, cancellationToken);
+
+        public Task Start(IReadOnlyCollection<string> endpoints, Func<MessageEnvelope, CancellationToken, Task> receive, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task Stop(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task Redeliver(MessageEnvelope envelope, TimeSpan delay, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task MoveToError(MessageEnvelope envelope, Exception exception, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task MoveToSkipped(MessageEnvelope envelope, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     private string Endpoint() => $"npgsql-{Guid.NewGuid():N}";
 
     private async Task<Host> StartHost(string endpoint, Action<MessagingBusBuilder, string>? consumer = null, Action<IServiceCollection>? extra = null)

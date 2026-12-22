@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-22
+
+### Fixed
+
+- **Modulus.Messaging outbox (EF Core and Npgsql):** a message the transport refused stopped every later message in its batch for good. Each row is now tried on its own, waits with a growing delay, and is parked after `MaxSendAttempts` (default 100). Rows are sent in the order they were added, and an ordered consumer's messages wait for the one before them.
+- **Modulus.Cryptography:** processes creating or rotating data keys at the same time could overwrite each other's key, leaving values that could never be decrypted. A half-filled recipient key pair now fails at startup instead of leaving personal data unencrypted.
+- **Modulus.Search:** companies shared documents. Each company now reaches only its own (`Search:IsolateTenants`, on by default), and filter field names are validated.
+- **Modulus.Messaging RabbitMQ:** a message for a queue deleted while the application ran was confirmed and dropped. The queue is declared again and the message sent.
+- **Modulus.Messaging encryption:** the tenant of an encrypted message is authenticated, and a plaintext message of an `[EncryptedMessage]` type is parked.
+- **Modulus.Identity token exchange:** an agent holding its capped token for a person could register a passkey or set up two-factor for them, or approve a device, and so get the person's full access. The `/account` endpoints, the signed-in passkey endpoints and device approval now refuse a token that carries `act`.
+- **CI:** the messaging coverage gate misread report paths, and coverage collection made the unit test step take hours.
+- **Build:** a test helper project was compiled twice at once, so Release builds failed at random.
+
+### Added
+
+- `IPersonalDataProtector` registered before `AddModulusPostQuantumCryptography` still reads the values it wrote.
+
+### Upgrade notes
+
+- **EF Core messaging outbox:** add a migration (`Attempts`, `NextAttemptAt`, `PartitionKey`, `LastError`, and an index).
+- **Npgsql messaging outbox:** the schema script adds the columns itself. With `CreateSchema = false`, run `OutboxSchemaScript()` before deploying.
+- **Encrypted messages with a tenant:** earlier builds cannot open messages sealed by this one, so upgrade consumers first. To drain messages sealed by an earlier build, call `AcceptUnboundEncryptedTenant()` until the queues are empty, then remove it.
+- **Post-quantum keys:** a half-filled recipient key pair now stops the app at startup.
+- **Search in a multi-company app:** documents indexed before this version belong to the host. Index them again inside their company.
+
 ## [3.4.0] - 2026-12-22
 
 ### Added

@@ -1,3 +1,4 @@
+using RabbitMQ.Client;
 using RabbitMQ.Client.Exceptions;
 using Xunit;
 
@@ -26,6 +27,32 @@ public sealed class RabbitMqPublishConfirmTests(RabbitMqBroker broker) : IClassF
         });
 
         Assert.Contains("rejected", refusal.Message, StringComparison.OrdinalIgnoreCase);
+        await transport.Stop(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task A_message_for_a_queue_deleted_while_running_is_not_lost()
+    {
+        var endpoint = $"deleted-{Guid.NewGuid():N}";
+        await using var transport = new RabbitMqTransport(broker.Options());
+        await transport.Start([endpoint], (_, _) => Task.CompletedTask, CancellationToken.None);
+        var parked = endpoint + "_error";
+        await transport.MoveToError(Envelope(endpoint), new InvalidOperationException("first"), CancellationToken.None);
+
+        var factory = new ConnectionFactory
+        {
+            HostName = broker.Options().HostName,
+            Port = broker.Options().Port,
+            UserName = broker.Options().UserName,
+            Password = broker.Options().Password,
+        };
+        await using var connection = await factory.CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
+        await channel.QueueDeleteAsync(parked);
+
+        await transport.MoveToError(Envelope(endpoint), new InvalidOperationException("second"), CancellationToken.None);
+
+        Assert.NotNull(await channel.BasicGetAsync(parked, autoAck: true));
         await transport.Stop(CancellationToken.None);
     }
 

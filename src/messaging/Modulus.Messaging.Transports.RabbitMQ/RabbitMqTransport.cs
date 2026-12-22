@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 using RabbitMQ.Client.Events;
 
 namespace Modulus.Messaging.Transports.RabbitMQ;
@@ -730,17 +731,29 @@ public sealed class RabbitMqTransport : IMessageTransport, IMessageTransportHeal
         IDictionary<string, object?>? queueArguments)
     {
         var channel = _publishChannel ?? throw new InvalidOperationException("The RabbitMQ transport is not started or is reconnecting to the broker.");
-        await EnsureQueueAsync(channel, queue, queueArguments, cancellationToken).ConfigureAwait(false);
-
-        // Publisher confirms: the task completes once the broker has accepted the message. The channel is not
-        // locked while waiting, so concurrent publishers keep many confirms in flight.
-        await channel.BasicPublishAsync(
-            exchange: string.Empty,
-            routingKey: queue,
-            mandatory: false,
-            basicProperties: properties,
-            body: body,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        for (var attempt = 1; ; attempt++)
+        {
+            await EnsureQueueAsync(channel, queue, queueArguments, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                // Publisher confirms: the task completes once the broker has accepted the message. The channel is not
+                // locked while waiting, so concurrent publishers keep many confirms in flight. Mandatory, so a message
+                // with no queue to go to comes back as a failure instead of being confirmed and dropped.
+                await channel.BasicPublishAsync(
+                    exchange: string.Empty,
+                    routingKey: queue,
+                    mandatory: true,
+                    basicProperties: properties,
+                    body: body,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (PublishException exception) when (exception.IsReturn && attempt == 1)
+            {
+                // The queue was deleted after this host declared it: declare it again and send once more.
+                _declaredQueues.TryRemove(queue, out _);
+            }
+        }
     }
 
     private async Task EnsureQueueAsync(IChannel channel, string queue, IDictionary<string, object?>? queueArguments, CancellationToken cancellationToken)

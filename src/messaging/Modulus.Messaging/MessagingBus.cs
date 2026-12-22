@@ -33,6 +33,7 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
     private readonly IReadOnlyList<IMessageObserver> _observers;
     private readonly Dictionary<ConsumerRegistration, BatchCollector> _batches = new(ReferenceEqualityComparer.Instance);
     private readonly Func<Type, string> _wireNames;
+    private readonly bool _acceptUnboundTenant;
 
     internal MessagingBus(IServiceProvider services, MessagingOptions options)
     {
@@ -48,6 +49,7 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
         _maxMessageBytes = options.MaxMessageBytes;
         _deployOnly = options.DeployOnly;
         _wireNames = options.WireNames;
+        _acceptUnboundTenant = options.AcceptUnboundEncryptedTenant;
         _filterTypes = options.Filters;
         _observers = options.Observers
             .Select(type => (IMessageObserver)ActivatorUtilities.GetServiceOrCreateInstance(services, type))
@@ -524,6 +526,13 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
             return;
         }
 
+        if (wire.Message is not EncryptedPayload && RequiresEncryption(wire.Message, options: null))
+        {
+            // A type marked [EncryptedMessage] is never accepted in the clear: whoever can write to the broker could forge it.
+            await ParkUnopenableAsync(wire, new MessageParkException("unencrypted", $"Message {wire.MessageId} must be encrypted and is not."), cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var registration = FindConsumer(envelope);
         if (registration is null)
         {
@@ -702,7 +711,16 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
 
         try
         {
-            var plaintext = MessageCipher.Decrypt(key, payload, MessageCipher.AssociatedData(wire, typeName));
+            byte[] plaintext;
+            try
+            {
+                plaintext = MessageCipher.Decrypt(key, payload, MessageCipher.AssociatedData(wire, typeName));
+            }
+            catch (CryptographicException) when (_acceptUnboundTenant && TenantOf(wire) is not null)
+            {
+                // Sealed by a build that did not bind the tenant: accepted only while the application says so.
+                plaintext = MessageCipher.Decrypt(key, payload, MessageCipher.AssociatedData(wire, typeName, bindTenant: false));
+            }
             var message = JsonSerializer.Deserialize(plaintext, type, MessageJson.Options)
                 ?? throw new JsonException("The decrypted body is empty.");
             var headers = new Dictionary<string, string>(wire.Headers, StringComparer.Ordinal);

@@ -44,11 +44,19 @@ Each grant is enabled under `ModulusIdentityOptions`:
 | Client credentials | `AllowClientCredentialsFlow` | off | Machine-to-machine (for example a partner BFF) |
 | Device code (RFC 8628) | `AllowDeviceCodeFlow` | off | Devices without a browser |
 | Refresh token | `EnableRefreshToken` | on | Renewing tokens. A refresh re-checks that the user is active and that the security stamp still matches. |
-| Token exchange (RFC 8693) | `AddModulusTokenExchange` | off | Exchanging one token for another, for example to call a downstream service |
+| Token exchange (RFC 8693) | `AddModulusTokenExchange` | off | An agent acting for a signed-in person, see [below](#agent-tokens) |
 
 Any other `grant_type` is refused with `unsupported_grant_type`.
 
 Access tokens are encrypted by default (`EncryptAccessTokens`). Set it to `false` when bearer clients or other services validate the token against the signing keys. `ValidateTokenEntries` (on by default) checks every access token against its stored entry, so a revoked token stops working at once.
+
+## Agent tokens
+
+With token exchange, an agent trades a person's token for one that acts for them. The person stays the subject and the agent's role travels in the `act` claim, so permission checks grant only what **both** may do.
+
+- An agent token cannot manage the person. The `/account` endpoints, the signed-in passkey endpoints and device approval refuse it with `403` or an OAuth error, and it cannot be refreshed or exchanged again.
+- **Role checks are not capped.** The token keeps the person's roles, so `[Authorize(Roles = ...)]`, REPR `Roles(...)` and `ICurrentUser.IsInRole` let an agent through. Protect anything an agent must not do with a permission.
+- Apply the same refusal to your own self-service endpoints that change the person's account: check for the `act` claim.
 
 ## Password sign-in
 

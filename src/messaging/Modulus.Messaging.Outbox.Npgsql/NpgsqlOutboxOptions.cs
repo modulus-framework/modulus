@@ -23,6 +23,18 @@ public sealed partial class NpgsqlOutboxOptions
     /// <summary>Creates the table and indexes when the dispatcher starts. Turn it off when a migration owns the schema.</summary>
     public bool CreateSchema { get; set; } = true;
 
+    /// <summary>
+    /// Failed sends after which a row is parked. The default, with the default delays, rides out a broker outage of
+    /// about eight hours.
+    /// </summary>
+    public int MaxSendAttempts { get; set; } = 100;
+
+    /// <summary>The wait after the first failed send. It doubles with each further failure.</summary>
+    public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>The longest wait between two attempts.</summary>
+    public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromMinutes(5);
+
     internal void Validate()
     {
         if (!Identifier().IsMatch(Table))
@@ -34,7 +46,15 @@ public sealed partial class NpgsqlOutboxOptions
         {
             throw new ArgumentException("Outbox poll interval, lease duration and batch size must be positive.");
         }
+
+        if (MaxSendAttempts <= 0 || RetryDelay <= TimeSpan.Zero || MaxRetryDelay < RetryDelay)
+        {
+            throw new ArgumentException("Outbox attempts and retry delays must be positive, and the longest delay not below the first.");
+        }
     }
+
+    internal TimeSpan DelayAfter(int attempts) =>
+        TimeSpan.FromTicks((long)Math.Min(MaxRetryDelay.Ticks, RetryDelay.Ticks * Math.Pow(2, Math.Min(attempts - 1, 30))));
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,62}$")]
     private static partial Regex Identifier();

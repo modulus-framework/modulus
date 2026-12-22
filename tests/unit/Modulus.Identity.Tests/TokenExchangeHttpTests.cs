@@ -202,4 +202,51 @@ public sealed class TokenExchangeHttpTests : OidcHostTestBase
         status.Should().Be(HttpStatusCode.BadRequest, "a refused grant is invalid_grant, a 400");
         body.GetProperty("error").GetString().Should().Be("invalid_request");
     }
+
+    private async Task<string> ViaAgentAsync(string name)
+    {
+        await UserInCompanyAsync(name, s_company);
+        await AgentAsync(s_company, mayActForPeople: true);
+        var (status, body) = await ExchangeAsync(await PersonTokenAsync(name), await ActorTokenAsync());
+        status.Should().Be(HttpStatusCode.OK, body.ToString());
+        return body.GetProperty("access_token").GetString()!;
+    }
+
+    [Theory]
+    [InlineData("POST", "/account/2fa/setup")]
+    [InlineData("GET", "/account/sessions")]
+    [InlineData("POST", "/account/sessions/revoke-all")]
+    [InlineData("GET", "/account/login-history")]
+    [InlineData("POST", "/account/passkeys/register/options")]
+    [InlineData("GET", "/account/passkeys")]
+    public async Task An_agent_cannot_manage_the_persons_account(string method, string path)
+    {
+        var viaAgent = await ViaAgentAsync("ann");
+
+        var response = await CallAsync(new HttpMethod(method), path, viaAgent);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task An_agent_cannot_approve_a_device_and_so_gain_the_persons_full_access()
+    {
+        var viaAgent = await ViaAgentAsync("ann");
+        using var http = NewClient();
+        var started = await http.PostAsync("/connect/device", Form(("client_id", SpaClient), ("scope", "openid offline_access")));
+        var device = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement;
+        using var approve = new HttpRequestMessage(HttpMethod.Post, "/connect/verify")
+        {
+            Content = Form(("user_code", device.GetProperty("user_code").GetString()!), ("decision", "approve")),
+        };
+        approve.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", viaAgent);
+
+        var response = await http.SendAsync(approve);
+
+        response.IsSuccessStatusCode.Should().BeFalse();
+        var (status, _) = await TokenAsync(
+            ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("client_id", SpaClient),
+            ("device_code", device.GetProperty("device_code").GetString()!));
+        status.Should().Be(HttpStatusCode.BadRequest);
+    }
 }

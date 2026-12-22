@@ -103,6 +103,26 @@ modulus update --force
 A framework release can require newer third-party packages. With `--framework-only` the restore then fails (`NU1605`, package downgrade)
 and the changes are rolled back. Run `modulus update` without the option.
 
+## Upgrading to 3.5.0
+
+```bash
+dotnet tool update -g Synvro.Modulus.Cli
+cd MyApp
+modulus update
+dotnet build
+dotnet test
+```
+
+Then check what applies to the app:
+
+| If you use | Do this |
+|---|---|
+| The EF Core messaging outbox (`Modulus.Messaging.Outbox.EntityFrameworkCore`) | Add a migration: the outbox table gains `Attempts`, `NextAttemptAt`, `PartitionKey`, `LastError` and an index |
+| The Npgsql messaging outbox with `CreateSchema = false` | Run `OutboxSchemaScript()` before deploying |
+| Encrypted messages that carry a tenant | Upgrade consumers first. To drain messages sealed by an earlier build, call `AcceptUnboundEncryptedTenant()` until the queues are empty, then remove it |
+| `Modulus.Search` in a multi-company app | Index the documents again, each inside its company |
+| `Modulus.Cryptography` | Configure both halves of the recipient key pair; a half-filled pair now stops the app at startup |
+
 ## Upgrading an app from 3.2.0
 
 3.2.1 moves to dependencies without the published security advisories of 3.2.0. The 3.2.0 CLI cannot apply it, so update the CLI first:

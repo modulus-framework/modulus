@@ -25,7 +25,7 @@ internal sealed class NpgsqlOutboxDispatcherService(
             var sent = 0;
             try
             {
-                sent = await NpgsqlOutboxDispatch.DispatchOnceAsync(dataSource, transport, options, stoppingToken).ConfigureAwait(false);
+                sent = await NpgsqlOutboxDispatch.DispatchOnceAsync(dataSource, transport, options, logger, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

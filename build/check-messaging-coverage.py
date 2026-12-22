@@ -24,8 +24,15 @@ def main() -> int:
 
     hits: dict[tuple[str, int], int] = {}
     for report in glob.glob(os.path.join(root, "**", "coverage.cobertura.xml"), recursive=True):
-        for cls in ET.parse(report).iter("class"):
+        tree = ET.parse(report)
+        # A report's file names are relative to its <source> root, which is the deepest folder common to what that test
+        # project loaded (the repository, src/ or src/messaging/). Join them, or most reports are silently skipped.
+        sources = [s.text or "" for s in tree.iter("source")]
+        for cls in tree.iter("class"):
             filename = (cls.get("filename") or "").replace("\\", "/")
+            if sources and not os.path.isabs(filename):
+                candidates = [os.path.join(source, filename).replace("\\", "/") for source in sources]
+                filename = next((c for c in candidates if os.path.exists(c)), candidates[0])
             if PACKAGE_DIR.replace(os.sep, "/") not in filename:
                 continue
             for line in cls.iter("line"):
