@@ -8,7 +8,7 @@ description: Which .NET versions, SDKs and packages Modulus supports.
 
 The libraries are built for **.NET 10** and **.NET 11**. The CLI and the apps it generates target .NET 10.
 
-.NET 11 support is on the `main` branch and not yet in a published package: 3.2.1 ships `net10.0` only.
+.NET 11 support is in the published packages from 3.3.0: every library ships `net10.0` and `net11.0` (the MySQL provider ships `net10.0` only). 3.2.x and earlier ship `net10.0` only.
 
 ## Target frameworks
 

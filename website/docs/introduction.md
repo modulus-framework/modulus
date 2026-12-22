@@ -6,7 +6,7 @@ sidebar_position: 1
 
 ![Modulus logo](/img/logo.png)
 
-A modular-monolith framework for **.NET 10** that combines the simplicity of a single deployment with the boundaries of microservices.
+A modular-monolith framework for **.NET 10 and .NET 11** that combines the simplicity of a single deployment with the boundaries of microservices.
 
 ## What is Modulus?
 
@@ -25,7 +25,7 @@ Modulus is a framework for building enterprise applications using a **modular-mo
 
 ## Status
 
-The current release is **3.2.1**, published on NuGet as the `Synvro.Modulus.*` packages. Release notes and breaking changes are in the [changelog](https://github.com/modulus-framework/modulus/blob/main/CHANGELOG.md). The docs describe the 3.2 line.
+The current release is **3.3.1**, published on NuGet as the `Synvro.Modulus.*` packages. Release notes and breaking changes are in the [changelog](https://github.com/modulus-framework/modulus/blob/main/CHANGELOG.md). The docs describe the 3.3 line.
 
 ## Key Design Principles
 

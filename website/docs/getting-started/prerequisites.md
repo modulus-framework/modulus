@@ -10,7 +10,7 @@ sidebar_position: 1
 |-------------|---------|-------|
 | **.NET SDK** | 11.0.100+ to build this repository; 10.0 is enough for generated apps | `dotnet --version` |
 
-The framework libraries run on .NET 10. See [Compatibility](../compatibility.md) for the details.
+The framework libraries run on .NET 10 and .NET 11. See [Compatibility](../compatibility.md) for the details.
 
 ## Optional
 
