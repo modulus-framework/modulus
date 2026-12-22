@@ -203,6 +203,10 @@
     <PackageVersion Include="Spectre.Console.Cli" Version="0.51.1" />
     <PackageVersion Include="Scriban" Version="7.5.3" />
   </ItemGroup>
+  <ItemGroup Label="Post-quantum cryptography">
+    <!-- MIT licensed. Used as the ML-KEM / ML-DSA fallback when the OS has no native post-quantum support. -->
+    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
+  </ItemGroup>
   <ItemGroup Label="API Versioning">
     <PackageVersion Include="Asp.Versioning.Mvc" Version="8.1.1" />
     <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="8.1.1" />

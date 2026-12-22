@@ -110,6 +110,9 @@ public sealed class LifecycleOperation
     /// <summary>The certificate's signature (base64 HMAC-SHA256).</summary>
     public string? CertificateSignature { get; set; }
 
+    /// <summary>The certificate's ML-DSA signature (<c>mldsa65.{keyId}.{base64url}</c>), when the application signs with a post-quantum key. Null on certificates made without one.</summary>
+    public string? CertificatePostQuantumSignature { get; set; }
+
     /// <summary>The key id the certificate was signed with.</summary>
     public string? CertificateKeyId { get; set; }
 

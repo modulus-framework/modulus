@@ -60,6 +60,7 @@
   <Folder Name="/src/platform/">
     <Project Path="src/platform/Modulus.Platform/Modulus.Platform.csproj" />
     <Project Path="src/platform/Modulus.Search/Modulus.Search.csproj" />
+    <Project Path="src/platform/Modulus.Cryptography/Modulus.Cryptography.csproj" />
     <Project Path="src/platform/Modulus.Secrets.OpenBao/Modulus.Secrets.OpenBao.csproj" />
     <Project Path="src/platform/Modulus.Secrets.AzureKeyVault/Modulus.Secrets.AzureKeyVault.csproj" />
     <Project Path="src/platform/Modulus.BackgroundJobs.Quartz/Modulus.BackgroundJobs.Quartz.csproj" />
@@ -188,6 +189,7 @@
     <Project Path="tests/unit/Modulus.Tenancy.Lifecycle.Tests/Modulus.Tenancy.Lifecycle.Tests.csproj" />
     <Project Path="tests/unit/Modulus.Tenancy.Lifecycle.EntityFrameworkCore.Tests/Modulus.Tenancy.Lifecycle.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/unit/Modulus.Search.Tests/Modulus.Search.Tests.csproj" />
+    <Project Path="tests/unit/Modulus.Cryptography.Tests/Modulus.Cryptography.Tests.csproj" />
     <Project Path="tests/unit/Modulus.Secrets.OpenBao.Tests/Modulus.Secrets.OpenBao.Tests.csproj" />
     <Project Path="tests/unit/Modulus.Secrets.AzureKeyVault.Tests/Modulus.Secrets.AzureKeyVault.Tests.csproj" />
     <Project Path="tests/integration/Modulus.Secrets.OpenBao.Integration.Tests/Modulus.Secrets.OpenBao.Integration.Tests.csproj" />

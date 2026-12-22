@@ -31,6 +31,9 @@ public sealed class TenantLifecycleOptions
     /// <summary>The name of the certificate signing key, written into each certificate so a rotated key can still verify old ones.</summary>
     public string CertificateKeyId { get; set; } = "default";
 
+    /// <summary>Requires every certificate to carry an ML-DSA signature (configure <c>Cryptography:PostQuantum:Signing</c>). Signing fails without one, and a certificate with no such signature does not verify. Default false: the signature is added when a signing key is configured.</summary>
+    public bool RequirePostQuantumSignature { get; set; }
+
     /// <summary>Temporary uploads. Default 30 days.</summary>
     public int? TemporaryUploadsDays { get; set; } = 30;
 

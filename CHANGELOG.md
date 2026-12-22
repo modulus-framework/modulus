@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-22
+
+### Added
+
+- **`Modulus.Cryptography`** (new, opt-in): post-quantum cryptography on the NIST standards. ML-KEM (FIPS 203) and ML-DSA (FIPS 204) use the
+  built-in .NET types where the operating system has them (`PostQuantumSupport`) and BouncyCastle (MIT) where it does not; the two read each
+  other's keys and output.
+  - `HybridEnvelope`: seals bytes to a recipient key with ECDH P-384 **and** ML-KEM-768/1024 (`HybridSuite`), mixed with HKDF-SHA384 into an
+    AES-256-GCM key. An attacker needs to break both. The header and the associated data are authenticated.
+  - `IDataKeyRing` / `AddModulusPostQuantumCryptography`: data keys sealed to the recipient key, rotation with old keys still reading, a file or
+    in-memory store. It replaces `IPersonalDataProtector`, so `[ProtectedPersonalData]` columns are encrypted under those keys
+    (`pq1.{keyId}.…`, bound to the purpose).
+  - `IPostQuantumSigner`: ML-DSA-65/87 signatures (`mldsa65.{keyId}.…`) with key ids, so a rotated key still verifies old signatures.
+  - `PostQuantumKeys`: generates recipient keys, signing keys and a search-hash secret.
+- **Deletion certificates** (`Modulus.Tenancy.Lifecycle`) carry an ML-DSA signature next to the HMAC when `Cryptography:PostQuantum:Signing` is
+  configured (`LifecycleOperation.CertificatePostQuantumSignature`; `TenantLifecycle:RequirePostQuantumSignature` makes it mandatory).
+  **Upgrade:** the EF store gains a nullable column `CertificatePostQuantumSignature` on the operations table; add a migration.
+
 ## [3.3.1] - 2026-12-21
 
 ### Changed

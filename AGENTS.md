@@ -5,7 +5,7 @@ Guidance for AI agents (and humans) working on the Modulus framework.
 ## Project
 
 Modulus is a modular-monolith framework for **.NET 10** (`net10.0`). It is a
-multi-project solution made of **87 projects** under `src/` (86 libraries plus the Roslyn analyzer project) (core, data,
+multi-project solution made of **88 projects** under `src/` (87 libraries plus the Roslyn analyzer project) (core, data,
 identity, messaging, platform, observability, testing; the UI framework lives in the `modulus-ui` repository, and the CLI scaffolds no UI),
 unit/integration tests under `tests/` and a **CLI tool** (`Modulus.Cli`) for
 scaffolding.
@@ -101,6 +101,7 @@ src/
                  contributors, resolvers through the mediator),
                  Modulus.Tenancy.Lifecycle (+ .EntityFrameworkCore: tenant export, offboarding,
                  legal holds, retention, signed deletion certificates),
+                 Modulus.Cryptography (post-quantum: ML-KEM + ECDH hybrid envelopes, data key ring + `IPersonalDataProtector`, ML-DSA signer),
                  Modulus.Secrets.OpenBao (OpenBao/Vault KV v2 secret provider),
                  Modulus.Secrets.AzureKeyVault (Azure Key Vault read path, DefaultAzureCredential; no writer),
                  Modulus.Media (+ .EntityFrameworkCore: validated uploads, tenant-scoped metadata),

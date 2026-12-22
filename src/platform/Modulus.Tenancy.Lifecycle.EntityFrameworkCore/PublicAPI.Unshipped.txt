@@ -89,3 +89,5 @@ Modulus.Tenancy.Lifecycle.EntityFrameworkCore.TenantLifecycleDbContext.TenantLif
 Modulus.Tenancy.Lifecycle.EntityFrameworkCore.TenantLifecycleEntityFrameworkCoreExtensions
 override Modulus.Tenancy.Lifecycle.EntityFrameworkCore.TenantLifecycleDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 static Modulus.Tenancy.Lifecycle.EntityFrameworkCore.TenantLifecycleEntityFrameworkCoreExtensions.AddEfTenantLifecycleStore<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Modulus.Tenancy.Lifecycle.EntityFrameworkCore.OperationRow.CertificatePostQuantumSignature.get -> string?
+Modulus.Tenancy.Lifecycle.EntityFrameworkCore.OperationRow.CertificatePostQuantumSignature.set -> void

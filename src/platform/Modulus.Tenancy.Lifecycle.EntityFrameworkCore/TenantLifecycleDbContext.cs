@@ -37,6 +37,7 @@ public class TenantLifecycleDbContext(DbContextOptions options) : DbContext(opti
             e.Property(x => x.OutcomesJson).HasColumnType("text");
             e.Property(x => x.CertificatePayload).HasColumnType("text");
             e.Property(x => x.CertificateSignature).HasMaxLength(512);
+            e.Property(x => x.CertificatePostQuantumSignature).HasColumnType("text");
         });
 
         modelBuilder.Entity<LegalHoldRow>(e =>
@@ -98,6 +99,7 @@ public sealed class OperationRow
     public string OutcomesJson { get; set; } = "[]";
     public string? CertificatePayload { get; set; }
     public string? CertificateSignature { get; set; }
+    public string? CertificatePostQuantumSignature { get; set; }
     public string? CertificateKeyId { get; set; }
 }
 

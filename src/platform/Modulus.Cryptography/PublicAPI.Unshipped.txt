@@ -1,0 +1,107 @@
+#nullable enable
+Modulus.Cryptography.FileDataKeyRingStore
+Modulus.Cryptography.FileDataKeyRingStore.Add(Modulus.Cryptography.WrappedDataKey! key) -> void
+Modulus.Cryptography.FileDataKeyRingStore.FileDataKeyRingStore(string! path) -> void
+Modulus.Cryptography.FileDataKeyRingStore.Load() -> System.Collections.Generic.IReadOnlyList<Modulus.Cryptography.WrappedDataKey!>!
+Modulus.Cryptography.HybridEnvelope
+Modulus.Cryptography.HybridKeys
+Modulus.Cryptography.HybridSuite
+Modulus.Cryptography.HybridSuite.P384MLKem1024 = 2 -> Modulus.Cryptography.HybridSuite
+Modulus.Cryptography.HybridSuite.P384MLKem768 = 1 -> Modulus.Cryptography.HybridSuite
+Modulus.Cryptography.IDataKeyRing
+Modulus.Cryptography.IDataKeyRing.CurrentKeyId.get -> string!
+Modulus.Cryptography.IDataKeyRing.KeyIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Modulus.Cryptography.IDataKeyRing.Rotate() -> string!
+Modulus.Cryptography.IDataKeyRingStore
+Modulus.Cryptography.IDataKeyRingStore.Add(Modulus.Cryptography.WrappedDataKey! key) -> void
+Modulus.Cryptography.IDataKeyRingStore.Load() -> System.Collections.Generic.IReadOnlyList<Modulus.Cryptography.WrappedDataKey!>!
+Modulus.Cryptography.IPostQuantumSigner
+Modulus.Cryptography.IPostQuantumSigner.CanSign.get -> bool
+Modulus.Cryptography.IPostQuantumSigner.KeyId.get -> string!
+Modulus.Cryptography.IPostQuantumSigner.Sign(System.ReadOnlySpan<byte> data) -> string!
+Modulus.Cryptography.IPostQuantumSigner.Verify(System.ReadOnlySpan<byte> data, string! signature) -> bool
+Modulus.Cryptography.InMemoryDataKeyRingStore
+Modulus.Cryptography.InMemoryDataKeyRingStore.Add(Modulus.Cryptography.WrappedDataKey! key) -> void
+Modulus.Cryptography.InMemoryDataKeyRingStore.InMemoryDataKeyRingStore() -> void
+Modulus.Cryptography.InMemoryDataKeyRingStore.Load() -> System.Collections.Generic.IReadOnlyList<Modulus.Cryptography.WrappedDataKey!>!
+Modulus.Cryptography.PostQuantumCryptographyOptions
+Modulus.Cryptography.PostQuantumCryptographyOptions.AllowInMemoryKeyRing.get -> bool
+Modulus.Cryptography.PostQuantumCryptographyOptions.AllowInMemoryKeyRing.set -> void
+Modulus.Cryptography.PostQuantumCryptographyOptions.CreateKeyRingIfMissing.get -> bool
+Modulus.Cryptography.PostQuantumCryptographyOptions.CreateKeyRingIfMissing.set -> void
+Modulus.Cryptography.PostQuantumCryptographyOptions.Enabled.get -> bool
+Modulus.Cryptography.PostQuantumCryptographyOptions.Enabled.set -> void
+Modulus.Cryptography.PostQuantumCryptographyOptions.KeyRingFile.get -> string?
+Modulus.Cryptography.PostQuantumCryptographyOptions.KeyRingFile.set -> void
+Modulus.Cryptography.PostQuantumCryptographyOptions.PostQuantumCryptographyOptions() -> void
+Modulus.Cryptography.PostQuantumCryptographyOptions.Purpose.get -> string!
+Modulus.Cryptography.PostQuantumCryptographyOptions.Purpose.set -> void
+Modulus.Cryptography.PostQuantumCryptographyOptions.RecipientPrivateKey.get -> string?
+Modulus.Cryptography.PostQuantumCryptographyOptions.RecipientPrivateKey.set -> void
+Modulus.Cryptography.PostQuantumCryptographyOptions.RecipientPublicKey.get -> string?
+Modulus.Cryptography.PostQuantumCryptographyOptions.RecipientPublicKey.set -> void
+Modulus.Cryptography.PostQuantumCryptographyOptions.SearchHashKey.get -> string?
+Modulus.Cryptography.PostQuantumCryptographyOptions.SearchHashKey.set -> void
+Modulus.Cryptography.PostQuantumCryptographyOptions.Signing.get -> Modulus.Cryptography.PostQuantumSigningOptions!
+Modulus.Cryptography.PostQuantumCryptographyOptions.Signing.set -> void
+Modulus.Cryptography.PostQuantumKeyPair
+Modulus.Cryptography.PostQuantumKeyPair.<Clone>$() -> Modulus.Cryptography.PostQuantumKeyPair!
+Modulus.Cryptography.PostQuantumKeyPair.Deconstruct(out string! PublicKey, out string! PrivateKey) -> void
+Modulus.Cryptography.PostQuantumKeyPair.Equals(Modulus.Cryptography.PostQuantumKeyPair? other) -> bool
+Modulus.Cryptography.PostQuantumKeyPair.PostQuantumKeyPair(string! PublicKey, string! PrivateKey) -> void
+Modulus.Cryptography.PostQuantumKeyPair.PrivateKey.get -> string!
+Modulus.Cryptography.PostQuantumKeyPair.PrivateKey.init -> void
+Modulus.Cryptography.PostQuantumKeyPair.PublicKey.get -> string!
+Modulus.Cryptography.PostQuantumKeyPair.PublicKey.init -> void
+Modulus.Cryptography.PostQuantumKeys
+Modulus.Cryptography.PostQuantumServiceCollectionExtensions
+Modulus.Cryptography.PostQuantumSigningOptions
+Modulus.Cryptography.PostQuantumSigningOptions.Algorithm.get -> Modulus.Cryptography.SignatureAlgorithm
+Modulus.Cryptography.PostQuantumSigningOptions.Algorithm.set -> void
+Modulus.Cryptography.PostQuantumSigningOptions.KeyId.get -> string!
+Modulus.Cryptography.PostQuantumSigningOptions.KeyId.set -> void
+Modulus.Cryptography.PostQuantumSigningOptions.PostQuantumSigningOptions() -> void
+Modulus.Cryptography.PostQuantumSigningOptions.PrivateKey.get -> string?
+Modulus.Cryptography.PostQuantumSigningOptions.PrivateKey.set -> void
+Modulus.Cryptography.PostQuantumSigningOptions.PublicKeys.get -> System.Collections.Generic.Dictionary<string!, string!>!
+Modulus.Cryptography.PostQuantumSigningOptions.PublicKeys.set -> void
+Modulus.Cryptography.PostQuantumSupport
+Modulus.Cryptography.SignatureAlgorithm
+Modulus.Cryptography.SignatureAlgorithm.MLDsa65 = 65 -> Modulus.Cryptography.SignatureAlgorithm
+Modulus.Cryptography.SignatureAlgorithm.MLDsa87 = 87 -> Modulus.Cryptography.SignatureAlgorithm
+Modulus.Cryptography.WrappedDataKey
+Modulus.Cryptography.WrappedDataKey.<Clone>$() -> Modulus.Cryptography.WrappedDataKey!
+Modulus.Cryptography.WrappedDataKey.CreatedAt.get -> System.DateTimeOffset
+Modulus.Cryptography.WrappedDataKey.CreatedAt.init -> void
+Modulus.Cryptography.WrappedDataKey.Deconstruct(out string! KeyId, out System.DateTimeOffset CreatedAt, out byte[]! Envelope) -> void
+Modulus.Cryptography.WrappedDataKey.Envelope.get -> byte[]!
+Modulus.Cryptography.WrappedDataKey.Envelope.init -> void
+Modulus.Cryptography.WrappedDataKey.Equals(Modulus.Cryptography.WrappedDataKey? other) -> bool
+Modulus.Cryptography.WrappedDataKey.KeyId.get -> string!
+Modulus.Cryptography.WrappedDataKey.KeyId.init -> void
+Modulus.Cryptography.WrappedDataKey.WrappedDataKey(string! KeyId, System.DateTimeOffset CreatedAt, byte[]! Envelope) -> void
+const Modulus.Cryptography.PostQuantumCryptographyOptions.SectionName = "Cryptography:PostQuantum" -> string!
+override Modulus.Cryptography.PostQuantumKeyPair.Equals(object? obj) -> bool
+override Modulus.Cryptography.PostQuantumKeyPair.GetHashCode() -> int
+override Modulus.Cryptography.PostQuantumKeyPair.ToString() -> string!
+override Modulus.Cryptography.WrappedDataKey.Equals(object? obj) -> bool
+override Modulus.Cryptography.WrappedDataKey.GetHashCode() -> int
+override Modulus.Cryptography.WrappedDataKey.ToString() -> string!
+static Modulus.Cryptography.HybridEnvelope.Open(string! recipientPrivateKey, System.ReadOnlySpan<byte> envelope, System.ReadOnlySpan<byte> associatedData = default(System.ReadOnlySpan<byte>)) -> byte[]!
+static Modulus.Cryptography.HybridEnvelope.OpenText(string! recipientPrivateKey, System.ReadOnlySpan<byte> envelope, string? purpose = null) -> string!
+static Modulus.Cryptography.HybridEnvelope.Seal(string! recipientPublicKey, System.ReadOnlySpan<byte> plaintext, System.ReadOnlySpan<byte> associatedData = default(System.ReadOnlySpan<byte>)) -> byte[]!
+static Modulus.Cryptography.HybridEnvelope.Seal(string! recipientPublicKey, string! plaintext, string? purpose = null) -> byte[]!
+static Modulus.Cryptography.HybridKeys.Generate(Modulus.Cryptography.HybridSuite suite = Modulus.Cryptography.HybridSuite.P384MLKem768) -> Modulus.Cryptography.PostQuantumKeyPair!
+static Modulus.Cryptography.HybridKeys.PublicKeyOf(string! privateKey) -> string!
+static Modulus.Cryptography.PostQuantumKeyPair.operator !=(Modulus.Cryptography.PostQuantumKeyPair? left, Modulus.Cryptography.PostQuantumKeyPair? right) -> bool
+static Modulus.Cryptography.PostQuantumKeyPair.operator ==(Modulus.Cryptography.PostQuantumKeyPair? left, Modulus.Cryptography.PostQuantumKeyPair? right) -> bool
+static Modulus.Cryptography.PostQuantumKeys.GenerateRecipient(Modulus.Cryptography.HybridSuite suite = Modulus.Cryptography.HybridSuite.P384MLKem768) -> Modulus.Cryptography.PostQuantumKeyPair!
+static Modulus.Cryptography.PostQuantumKeys.GenerateSecret() -> string!
+static Modulus.Cryptography.PostQuantumKeys.GenerateSigning(Modulus.Cryptography.SignatureAlgorithm algorithm = Modulus.Cryptography.SignatureAlgorithm.MLDsa65) -> Modulus.Cryptography.PostQuantumKeyPair!
+static Modulus.Cryptography.PostQuantumKeys.SigningPublicKeyOf(string! privateKey, Modulus.Cryptography.SignatureAlgorithm algorithm = Modulus.Cryptography.SignatureAlgorithm.MLDsa65) -> string!
+static Modulus.Cryptography.PostQuantumServiceCollectionExtensions.AddModulusPostQuantumCryptography(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Modulus.Cryptography.PostQuantumServiceCollectionExtensions.AddModulusPostQuantumCryptography(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration, System.Action<Modulus.Cryptography.PostQuantumCryptographyOptions!>? configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Modulus.Cryptography.PostQuantumSupport.NativeMLDsa.get -> bool
+static Modulus.Cryptography.PostQuantumSupport.NativeMLKem.get -> bool
+static Modulus.Cryptography.WrappedDataKey.operator !=(Modulus.Cryptography.WrappedDataKey? left, Modulus.Cryptography.WrappedDataKey? right) -> bool
+static Modulus.Cryptography.WrappedDataKey.operator ==(Modulus.Cryptography.WrappedDataKey? left, Modulus.Cryptography.WrappedDataKey? right) -> bool

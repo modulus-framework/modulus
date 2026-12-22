@@ -24,7 +24,8 @@ internal sealed class TenantLifecycleProvider(
     IOptions<TenantLifecycleOptions> options,
     TimeProvider clock,
     ILogger<TenantLifecycleProvider> logger,
-    IDistributedLock? locks = null) : ITenantLifecycleProvider
+    IDistributedLock? locks = null,
+    Modulus.Cryptography.IPostQuantumSigner? postQuantum = null) : ITenantLifecycleProvider
 {
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(15);
 
@@ -169,7 +170,12 @@ internal sealed class TenantLifecycleProvider(
             return false;
         if (operation.CertificateKeyId != Settings.CertificateKeyId)
             throw new TenantLifecycleRefusedException("The certificate was signed with a key this application no longer names; keep the old key to verify it.");
-        return DeletionCertificates.Verify(operation.CertificatePayload, operation.CertificateSignature, SigningKey());
+        if (!DeletionCertificates.Verify(operation.CertificatePayload, operation.CertificateSignature, SigningKey()))
+            return false;
+        if (operation.CertificatePostQuantumSignature is null)
+            return !Settings.RequirePostQuantumSignature;
+        return postQuantum is not null
+            && postQuantum.Verify(Encoding.UTF8.GetBytes(operation.CertificatePayload), operation.CertificatePostQuantumSignature);
     }
 
     /// <inheritdoc />
@@ -470,6 +476,10 @@ internal sealed class TenantLifecycleProvider(
         operation.CertificateKeyId = Settings.CertificateKeyId;
         operation.CertificatePayload = DeletionCertificates.BuildPayload(operation, completedAt, backupsExpireAt, Settings.CertificateKeyId);
         operation.CertificateSignature = DeletionCertificates.Sign(operation.CertificatePayload, SigningKey());
+        if (postQuantum is { CanSign: true })
+            operation.CertificatePostQuantumSignature = postQuantum.Sign(Encoding.UTF8.GetBytes(operation.CertificatePayload));
+        else if (Settings.RequirePostQuantumSignature)
+            throw new InvalidOperationException("TenantLifecycle:RequirePostQuantumSignature is on, but no ML-DSA signing key is configured (Cryptography:PostQuantum:Signing:PrivateKey).");
     }
 
     private byte[] SigningKey()

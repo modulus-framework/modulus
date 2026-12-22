@@ -164,6 +164,7 @@ public sealed class EfTenantLifecycleStore<TContext>(TContext db) : ITenantLifec
         row.OutcomesJson = JsonSerializer.Serialize(operation.Outcomes, Json);
         row.CertificatePayload = operation.CertificatePayload;
         row.CertificateSignature = operation.CertificateSignature;
+        row.CertificatePostQuantumSignature = operation.CertificatePostQuantumSignature;
         row.CertificateKeyId = operation.CertificateKeyId;
     }
 
@@ -184,6 +185,7 @@ public sealed class EfTenantLifecycleStore<TContext>(TContext db) : ITenantLifec
         Outcomes = JsonSerializer.Deserialize<List<DatasetOutcome>>(row.OutcomesJson, Json) ?? [],
         CertificatePayload = row.CertificatePayload,
         CertificateSignature = row.CertificateSignature,
+        CertificatePostQuantumSignature = row.CertificatePostQuantumSignature,
         CertificateKeyId = row.CertificateKeyId,
     };
 
