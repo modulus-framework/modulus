@@ -31,11 +31,18 @@ jobs:
         # Category=Unit is Docker-free by convention: any test using
         # Testcontainers.* must be [Trait(Category, Integration)]. The unit job
         # has no Docker guarantee; container tests run in the integration job.
+        # The step limit is below the job limit so that the timing report still runs.
+        timeout-minutes: 60
+        shell: bash
         run: >
           dotnet test modulus.slnx --no-build --configuration Release
           --filter "Category=Unit" --verbosity normal
           --collect:"XPlat Code Coverage" --settings build/coverage.runsettings --results-directory artifacts/coverage
           --blame-hang-timeout 10m --blame-hang-dump-type none
+          2>&1 | tee unit-test.log
+      - name: Report test timings
+        if: ${{ !cancelled() }}
+        run: node build/report-test-timings.mjs unit-test.log
       - name: Enforce coverage floor
         run: |
           dotnet tool install -g dotnet-reportgenerator-globaltool
