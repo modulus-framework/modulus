@@ -33,4 +33,4 @@ jobs:
       - name: Vulnerabilities and misconfigurations in the source tree
         run: >
           docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.58.1 fs
-          --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 /src
+          --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /src/.trivyignore /src

@@ -99,4 +99,7 @@ jobs:
       # tests only ran on a tag push — the first time broker/database
       # behaviour was exercised was during a release).
       - name: Test (integration)
-        run: dotnet test modulus.slnx --no-build --configuration Release --filter "Category=Integration" --verbosity normal
+        run: dotnet test modulus.slnx --no-build --configuration Release --filter "Category=Integration" --verbosity normal --logger trx --results-directory artifacts/test-results
+      - name: Report failed tests
+        if: failure()
+        run: node build/report-test-failures.mjs artifacts/test-results

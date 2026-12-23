@@ -27,7 +27,7 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - run: npm ci
       - name: Audit dependencies
-        run: npm audit --audit-level=high
+        run: node scripts/audit.mjs
       - run: npm run typecheck
       - name: Build (fails on broken links and anchors)
         run: npm run build

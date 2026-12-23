@@ -1,0 +1,5 @@
+# domutils (website/package-lock.json): fixed only in 4.1.0, which cheerio and renderkid cannot use yet.
+# It runs while building the documentation site, over our own pages. Remove once the upstream packages move to domutils 4.
+# Keep the expiry date in step with website/scripts/audit.mjs.
+CVE-2026-145164 exp:2027-03-01
+CVE-2026-145165 exp:2027-03-01
