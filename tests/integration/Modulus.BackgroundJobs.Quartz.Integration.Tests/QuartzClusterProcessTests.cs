@@ -77,7 +77,13 @@ public sealed class QuartzClusterProcessTests(QuartzPostgresFixture fixture)
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        start.ArgumentList.Add(ClusterNodeAssembly());
+        // The node runs from this test output with the test host's runtime and dependency files, which cover the node's
+        // dependencies: a package the ASP.NET framework already has (DependencyInjection) is not copied next to it.
+        var tests = Path.Combine(AppContext.BaseDirectory, typeof(QuartzClusterProcessTests).Assembly.GetName().Name!);
+        foreach (var argument in (string[])
+                 ["exec", "--runtimeconfig", tests + ".runtimeconfig.json", "--depsfile", tests + ".deps.json",
+                  Path.Combine(AppContext.BaseDirectory, "Modulus.BackgroundJobs.Quartz.ClusterNode.dll")])
+            start.ArgumentList.Add(argument);
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
 
@@ -93,23 +99,6 @@ public sealed class QuartzClusterProcessTests(QuartzPostgresFixture fixture)
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         await process.WaitForExitAsync(timeout.Token);
         return new ChildResult(process.ExitCode, await output, await error);
-    }
-
-    private static string ClusterNodeAssembly()
-    {
-        const string Dll = "Modulus.BackgroundJobs.Quartz.ClusterNode.dll";
-        var output = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-
-        // The copy in this output has the node's dependencies when the build output is in the default place.
-        if (File.Exists(Path.Combine(output, "Microsoft.Extensions.DependencyInjection.dll")))
-            return Path.Combine(output, Dll);
-
-        // With the build output redirected, the copy can lack dependencies, so the node runs from its own build folder: the
-        // node project is a sibling of this test project, and its output has the same configuration and framework folders.
-        var framework = Path.GetFileName(output);
-        var configuration = Path.GetFileName(Path.GetDirectoryName(output)!);
-        var projectFolder = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(output)!)!)!;
-        return Path.Combine(projectFolder, "..", "Modulus.BackgroundJobs.Quartz.ClusterNode", "bin", configuration, framework, Dll);
     }
 
     private sealed record ChildResult(int ExitCode, string Output, string Error);
