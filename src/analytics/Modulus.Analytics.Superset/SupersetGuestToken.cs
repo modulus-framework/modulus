@@ -54,7 +54,7 @@ internal sealed partial class SupersetGuestTokenService(IHttpClientFactory httpC
             Resources: [new GuestResource("dashboard", dashboardId)],
             Rls: [new RlsRule($"{settings.TenantColumn} = '{tenantId:D}'")]);
 
-        using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(settings.BaseUrl, "api/v1/security/guest_token/"))
+        using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(settings.BaseUrl.AbsoluteUri.TrimEnd('/') + "/"), "api/v1/security/guest_token/"))
         {
             Content = JsonContent.Create(request),
         };
@@ -69,7 +69,7 @@ internal sealed partial class SupersetGuestTokenService(IHttpClientFactory httpC
     private static async Task<string> SignInAsync(HttpClient client, SupersetOptions settings, CancellationToken cancellationToken)
     {
         var login = new LoginRequest(settings.Username ?? string.Empty, settings.Password ?? string.Empty, "db", false);
-        using var response = await client.PostAsJsonAsync(new Uri(settings.BaseUrl!, "api/v1/security/login"), login, cancellationToken).ConfigureAwait(false);
+        using var response = await client.PostAsJsonAsync(new Uri(new Uri(settings.BaseUrl!.AbsoluteUri.TrimEnd('/') + "/"), "api/v1/security/login"), login, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             // The status only: the body and the request are never echoed, so the password cannot reach a log.

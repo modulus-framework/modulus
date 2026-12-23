@@ -32,6 +32,8 @@ internal sealed class ClaimsPrincipalCurrentUser(
         }
     }
 
+    public string? AgentRole => Principal?.FindFirst("act")?.Value;
+
     public string? UserName =>
         Principal?.Identity?.Name
         ?? Principal?.FindFirst("preferred_username")?.Value;

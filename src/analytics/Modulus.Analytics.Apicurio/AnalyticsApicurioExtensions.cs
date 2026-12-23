@@ -29,7 +29,8 @@ public static class AnalyticsApicurioExtensions
         services.AddHttpClient<ApicurioSchemaPublisher>((sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<ApicurioOptions>>().Value;
-            client.BaseAddress = settings.BaseUrl;
+            // Without the trailing slash a sub-path (behind a reverse proxy) is silently dropped.
+            client.BaseAddress = new Uri(settings.BaseUrl!.AbsoluteUri.TrimEnd('/') + "/");
             client.Timeout = settings.Timeout;
             if (!string.IsNullOrWhiteSpace(settings.ApiKey))
             {

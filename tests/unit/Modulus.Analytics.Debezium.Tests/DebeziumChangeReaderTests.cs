@@ -57,6 +57,47 @@ public sealed class DebeziumChangeReaderTests
         result.Records[1].Values["status"].Should().Be("PAID");
     }
 
+    // MySQL sends TINYINT(1) as a number.
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("0", false)]
+    [InlineData("true", true)]
+    public void A_boolean_sent_as_a_number_keeps_its_value(string sent, bool expected)
+    {
+        var flags = new AnalyticsDatasetDescriptor("flags_cdc", 1, "sales",
+        [
+            new("id", AnalyticsFieldType.Int64),
+            new("tenant_id", AnalyticsFieldType.Guid),
+            new("active", AnalyticsFieldType.Boolean),
+        ]);
+        var reader = new DebeziumChangeReader([new DebeziumTableMapping("orders", flags, KeyColumn: "id")]);
+        var row = $"{{\"id\":1,\"tenant_id\":\"{Tenant:D}\",\"active\":{sent}}}";
+
+        var result = reader.Read([Event("c", null, row)]);
+
+        result.Records.Should().ContainSingle().Which.Values["active"].Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData("[]")]
+    public void Anything_else_in_a_boolean_column_is_a_problem_not_false(string sent)
+    {
+        var row = Row(1).Replace("}", $",\"deleted\":{sent}}}", StringComparison.Ordinal);
+        var flags = new AnalyticsDatasetDescriptor("flags_cdc", 1, "sales",
+        [
+            new("id", AnalyticsFieldType.Int64),
+            new("tenant_id", AnalyticsFieldType.Guid),
+            new("deleted", AnalyticsFieldType.Boolean),
+        ]);
+        var reader = new DebeziumChangeReader([new DebeziumTableMapping("orders", flags, KeyColumn: "id")]);
+
+        var result = reader.Read([Event("c", null, row)]);
+
+        result.Records.Should().BeEmpty();
+        result.Problems.Should().ContainSingle();
+    }
+
     [Fact]
     public void A_delete_is_a_record_of_the_deleted_row_marked_deleted()
     {

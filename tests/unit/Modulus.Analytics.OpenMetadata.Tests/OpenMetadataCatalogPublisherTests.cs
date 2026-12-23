@@ -95,6 +95,25 @@ public sealed class OpenMetadataCatalogPublisherTests
     }
 
     [Fact]
+    public async Task A_base_address_with_a_sub_path_keeps_it()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Analytics:OpenMetadata:BaseUrl"] = "http://proxy:8080/catalog",
+            ["Analytics:OpenMetadata:ServiceName"] = "warehouse",
+        }).Build();
+        var handler = new StubHandler(StubHandler.Json(HttpStatusCode.OK));
+        var services = new ServiceCollection();
+        services.AddModulusOpenMetadata(config);
+        services.AddHttpClient<OpenMetadataCatalogPublisher>().ConfigurePrimaryHttpMessageHandler(() => handler);
+        using var provider = services.BuildServiceProvider();
+
+        await provider.GetRequiredService<OpenMetadataCatalogPublisher>().PublishAsync(Orders, CancellationToken.None);
+
+        handler.Sent.Single().Path.Should().StartWith("/catalog/api");
+    }
+
+    [Fact]
     public async Task Registration_sends_the_bearer_token_and_validates_the_settings()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

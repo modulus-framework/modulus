@@ -30,7 +30,8 @@ public static class AnalyticsOpenMetadataExtensions
         services.AddHttpClient<OpenMetadataCatalogPublisher>((sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<OpenMetadataOptions>>().Value;
-            client.BaseAddress = settings.BaseUrl;
+            // Without the trailing slash a sub-path (behind a reverse proxy) is silently dropped.
+            client.BaseAddress = new Uri(settings.BaseUrl!.AbsoluteUri.TrimEnd('/') + "/");
             client.Timeout = settings.Timeout;
             if (!string.IsNullOrWhiteSpace(settings.ApiKey))
             {

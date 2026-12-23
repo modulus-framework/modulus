@@ -40,6 +40,9 @@ internal sealed class AirflowReceiver : IAsyncDisposable
             receiver.Requests.Enqueue(($"/api/v1/dags/{dag}/dagRuns", context.Request.Headers.Authorization.ToString(), body.RootElement.Clone()));
             context.Response.StatusCode = receiver.Status;
         });
+        // The same API served under a sub-path, as behind a reverse proxy.
+        app.MapPost("/airflow/api/v1/dags/{dag}/dagRuns", (HttpContext context, string dag) =>
+            receiver.Requests.Enqueue(($"/airflow/api/v1/dags/{dag}/dagRuns", null, default)));
         await app.StartAsync();
         return receiver;
     }
@@ -92,6 +95,20 @@ public sealed class AirflowTriggerTests
         conf.GetProperty("dbt_select").GetString().Should().Be("tag:modulus_analytics");
         request.Authorization.Should().Be("Basic " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("modulus:airflow-secret")));
         airflow.Requests.Should().BeEmpty("one request per run");
+    }
+
+    [Theory]
+    [InlineData("airflow")]
+    [InlineData("airflow/")]
+    public async Task A_base_url_with_a_sub_path_keeps_it(string subPath)
+    {
+        await using var airflow = await AirflowReceiver.StartAsync();
+        await using var provider = Build(new Uri(airflow.BaseUrl, subPath));
+
+        await provider.GetRequiredService<IAnalyticsRunObserver>().OnBackfillCompletedAsync(Completed(), CancellationToken.None);
+
+        airflow.Requests.TryDequeue(out var request).Should().BeTrue();
+        request.Path.Should().Be("/airflow/api/v1/dags/modulus_analytics_transform/dagRuns");
     }
 
     [Fact]

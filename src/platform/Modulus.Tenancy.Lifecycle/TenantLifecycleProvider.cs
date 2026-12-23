@@ -89,6 +89,11 @@ internal sealed class TenantLifecycleProvider(
 
         try
         {
+            // Read again under the lock: another node may have finished it since it was read above.
+            operation = await store.FindOperationAsync(operationId, ct) ?? operation;
+            if (operation.State is OperationState.Completed or OperationState.Expired)
+                return;
+
             if (operation.State is OperationState.Pending or OperationState.Failed or OperationState.OnHold)
             {
                 operation.State = OperationState.Running;
@@ -278,7 +283,10 @@ internal sealed class TenantLifecycleProvider(
         if (await files.ExistsAsync(operation.ExportPath!, ct))
             await files.DeleteAsync(operation.ExportPath!, ct);
         operation.ExportPath = null;
-        operation.State = OperationState.Expired;
+        // Only an export ends with its archive. An offboarding that asked for one first keeps its own state: marked expired, a
+        // failed one could never be run again and the company's data would stay.
+        if (operation.Kind == OperationKind.Export)
+            operation.State = OperationState.Expired;
         await store.SaveOperationAsync(operation, ct);
         logger.LogInformation("Export {OperationId} expired and was deleted", operation.Id);
     }

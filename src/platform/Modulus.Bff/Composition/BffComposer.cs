@@ -17,7 +17,10 @@ public sealed class BffSectionOptions
     /// <summary>Caches the section's value (FusionCache) for this long. <c>null</c> = not cached.</summary>
     public TimeSpan? CacheDuration { get; set; }
 
-    /// <summary>Cache per signed-in user (the default) or share the value across users of the client.</summary>
+    /// <summary>
+    /// Cache per signed-in user (the default) or share the value across users of the client. Within a company it is shared only
+    /// when the token is pinned to that company (<c>tid</c>); a company chosen by request header stays cached per user.
+    /// </summary>
     public bool CachePerUser { get; set; } = true;
 
     /// <summary>Overrides the cache key (default: the section name); always scoped by client, selected company (and user).</summary>
@@ -165,11 +168,14 @@ public sealed class BffComposition
         var tenant = BffTenant.Selected(_accessor.HttpContext, _tenantHeader);
         var key = "bff:section:" + (_client.Name ?? "-") + ":"
             + (tenant is null ? "-" : Uri.EscapeDataString(tenant)) + ":" + (options.CacheKey ?? section);
-        if (!options.CachePerUser)
-            return key;
         var user = _accessor.HttpContext?.User;
+        // A company named only by a request header is unverified here (the upstream checks membership, and a cache hit never
+        // reaches it), so such a value is shared with nobody: only a tid claim, or no company at all, allows sharing.
+        if (!options.CachePerUser && (tenant is null || user?.FindFirst("tid")?.Value is { Length: > 0 }))
+            return key;
         var subject = user?.FindFirst("sub")?.Value ?? user?.Identity?.Name ?? "anonymous";
-        return key + ":" + subject;
+        // An agent's grants are narrower than the person's it acts for, so the two never share an answer.
+        return user?.FindFirst("act")?.Value is { Length: > 0 } agent ? key + ":" + subject + ":a:" + agent : key + ":" + subject;
     }
 }
 

@@ -312,12 +312,20 @@ internal sealed class AnalyticsBackfillProcessor(
         db.ChangeTracker.Clear();
         var now = Now();
         var message = Truncate(error);
-        await db.AnalyticsBackfillRuns.Where(r => r.Id == runId)
+        // Only a live run fails: one cancelled meanwhile stays cancelled.
+        var changed = await db.AnalyticsBackfillRuns
+            .Where(r => r.Id == runId && (r.Status == AnalyticsBackfillStatus.Pending || r.Status == AnalyticsBackfillStatus.Running))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, AnalyticsBackfillStatus.Failed)
                 .SetProperty(r => r.LastError, message)
                 .SetProperty(r => r.UpdatedAt, now)
                 .SetProperty(r => r.LockedBy, (string?)null)
                 .SetProperty(r => r.LockedUntil, (DateTime?)null)).ConfigureAwait(false);
+        if (changed == 0)
+        {
+            await ReleaseAsync(runId).ConfigureAwait(false);
+            return;
+        }
+
         logger.LogWarning("Analytics backfill run {Run} failed: {Error}", runId, message);
 
         // Only backfills are reported to lineage (see AnalyticsRunLineage). The run's own row says which kind it is.

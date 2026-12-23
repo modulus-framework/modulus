@@ -233,6 +233,76 @@ public sealed class CompositionTests
         (await Home("company-a")).Should().Be("company-a-1");
     }
 
+    [Fact]
+    public async Task A_shared_section_is_not_served_across_users_who_only_name_a_company_in_a_header()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMemoryCache();
+        services.AddSingleton<Modulus.Caching.ICacheService, Modulus.Caching.MemoryCacheService>();
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IBffClientContext>(new NullClient());
+        services.AddScoped<BffComposer>();
+        var sp = services.BuildServiceProvider();
+        var accessor = sp.GetRequiredService<IHttpContextAccessor>();
+        var calls = 0;
+
+        async Task<string?> Home(string user, string? header, string? pinned)
+        {
+            List<Claim> claims = [new("sub", user)];
+            if (pinned is not null)
+                claims.Add(new Claim("tid", pinned));
+            var context = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test")) };
+            if (header is not null)
+                context.Request.Headers["X-Tenant-Id"] = header;
+            accessor.HttpContext = context;
+            var composition = sp.GetRequiredService<BffComposer>().Begin();
+            var section = composition.Optional("prices", _ => Task.FromResult($"{user}-{++calls}"),
+                new BffSectionOptions { CacheDuration = TimeSpan.FromMinutes(5), CachePerUser = false });
+            await composition.ExecuteAsync();
+            return section.Value;
+        }
+
+        // A header is only a request: the upstream checks membership, and a shared cache hit would never reach it.
+        (await Home("member", "company-a", null)).Should().Be("member-1");
+        (await Home("outsider", "company-a", null)).Should().Be("outsider-2");
+        // A token pinned to the company is proof enough to share.
+        (await Home("ann", null, "company-b")).Should().Be("ann-3");
+        (await Home("bob", null, "company-b")).Should().Be("ann-3");
+    }
+
+    [Fact]
+    public async Task A_person_and_an_agent_acting_for_them_never_share_a_section()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMemoryCache();
+        services.AddSingleton<Modulus.Caching.ICacheService, Modulus.Caching.MemoryCacheService>();
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IBffClientContext>(new NullClient());
+        services.AddScoped<BffComposer>();
+        var sp = services.BuildServiceProvider();
+        var accessor = sp.GetRequiredService<IHttpContextAccessor>();
+        var calls = 0;
+
+        async Task<string?> Home(string? agent)
+        {
+            List<Claim> claims = [new("sub", "ann")];
+            if (agent is not null)
+                claims.Add(new Claim("act", agent));
+            accessor.HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test")) };
+            var composition = sp.GetRequiredService<BffComposer>().Begin();
+            var section = composition.Optional("orders", _ => Task.FromResult($"{++calls}"),
+                new BffSectionOptions { CacheDuration = TimeSpan.FromMinutes(5) });
+            await composition.ExecuteAsync();
+            return section.Value;
+        }
+
+        (await Home(null)).Should().Be("1");
+        (await Home("integration:assistant")).Should().Be("2", "the agent's grants are narrower than the person's");
+        (await Home(null)).Should().Be("1");
+    }
+
     private sealed class NullClient : IBffClientContext
     {
         public string? Name => "mobile";

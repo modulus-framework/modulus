@@ -1,1 +1,3 @@
 #nullable enable
+*REMOVED*Modulus.Mediator.Behaviors.CachingBehavior<TRequest, TResponse>.CachingBehavior(Microsoft.Extensions.Caching.Memory.IMemoryCache! cache, Modulus.Core.Abstractions.ICurrentTenant? currentTenant = null, Modulus.Core.Abstractions.ICurrentUser? currentUser = null, Microsoft.Extensions.Caching.Hybrid.HybridCache? hybridCache = null) -> void
+Modulus.Mediator.Behaviors.CachingBehavior<TRequest, TResponse>.CachingBehavior(Microsoft.Extensions.Caching.Memory.IMemoryCache! cache, Modulus.Core.Abstractions.ICurrentTenant? currentTenant = null, Modulus.Core.Abstractions.ICurrentUser? currentUser = null, Microsoft.Extensions.Caching.Hybrid.HybridCache? hybridCache = null, Modulus.Core.Abstractions.ISecurityContext? securityContext = null) -> void

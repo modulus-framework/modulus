@@ -29,7 +29,8 @@ using Modulus.Mediator.Abstractions.Attributes;
 /// <see cref="ICurrentUser"/>): cached results frequently embed per-user
 /// authorization filtering (visibility, redaction), so serving one user's
 /// cached page to another user in the same tenant would leak data across
-/// users. Anonymous callers share an "anon" partition.
+/// users. Anonymous callers share an "anon" partition. An agent acting for a
+/// user, and a selected branch, each get their own entries.
 /// <para>
 /// When a <see cref="HybridCache"/> is registered (<c>AddModulusFusionCache</c>)
 /// it is used instead of <see cref="IMemoryCache"/>: entries are shared across
@@ -43,7 +44,8 @@ public sealed class CachingBehavior<TRequest, TResponse>(
     IMemoryCache cache,
     ICurrentTenant? currentTenant = null,
     ICurrentUser? currentUser = null,
-    HybridCache? hybridCache = null) : IPipelineBehavior<TRequest, TResponse>
+    HybridCache? hybridCache = null,
+    ISecurityContext? securityContext = null) : IPipelineBehavior<TRequest, TResponse>
 {
     // The attribute is fixed per request type; read it once per closed generic.
     private static readonly CacheForAttribute? s_attr =
@@ -109,7 +111,10 @@ public sealed class CachingBehavior<TRequest, TResponse>(
             _ => "unresolved",
         };
         var userPart = currentUser?.UserId?.ToString() ?? "anon";
-        return $"modulus:cache:t:{tenantPart}:u:{userPart}:{type}:{payload}";
+        // What else changes the answer for the same person: an agent's narrower grants, and the branch they selected.
+        var agentPart = currentUser?.AgentRole is { } agent ? $":a:{agent}" : "";
+        var branchPart = securityContext?.BranchId is { } branch ? $":b:{branch:N}" : "";
+        return $"modulus:cache:t:{tenantPart}:u:{userPart}{agentPart}{branchPart}:{type}:{payload}";
     }
 }
 

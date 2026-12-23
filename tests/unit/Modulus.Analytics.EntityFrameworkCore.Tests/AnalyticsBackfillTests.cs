@@ -102,13 +102,21 @@ public sealed partial class AnalyticsBackfillTests : IDisposable
 
         public bool WrongTenantOnSecondPage { get; set; }
 
+        public Func<Task>? WhileReading { get; set; }
+
         public string Dataset => "orders";
 
         public int Version => 1;
 
-        public Task<AnalyticsExtractPage> ExtractAsync(AnalyticsExtractRequest request, CancellationToken cancellationToken)
+        public async Task<AnalyticsExtractPage> ExtractAsync(AnalyticsExtractRequest request, CancellationToken cancellationToken)
         {
             Calls++;
+            if (WhileReading is { } meanwhile)
+            {
+                WhileReading = null;
+                await meanwhile();
+            }
+
             if (FailOnCall == Calls && FailTimes-- > 0)
             {
                 throw new TimeoutException("source timed out");
@@ -119,7 +127,7 @@ public sealed partial class AnalyticsBackfillTests : IDisposable
                 AnalyticsRecordIds.Deterministic("orders", i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 "orders", 1, WrongTenantOnSecondPage && index == 1 ? Guid.NewGuid() : tenant, DateTimeOffset.UtcNow,
                 new Dictionary<string, object?> { ["order_id"] = (long)i, ["total"] = 1m, ["email"] = "a@b.c" })).ToList();
-            return Task.FromResult(new AnalyticsExtractPage(records, index + 1 >= pages ? null : (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            return new AnalyticsExtractPage(records, index + 1 >= pages ? null : (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 

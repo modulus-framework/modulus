@@ -46,4 +46,46 @@ public sealed partial class AnalyticsBackfillTests
         (await Runs()).Single().Status.Should().Be(AnalyticsBackfillStatus.Completed);
         (await Queued()).Should().HaveCount(2, "the rows are queued although the pipeline is down");
     }
+
+    [Fact]
+    public async Task A_cancel_that_arrives_while_the_last_page_is_read_is_not_overwritten_by_completion()
+    {
+        var observer = new RecordingRunObserver();
+        var source = new ScriptedSource(_tenantA, pages: 1, perPage: 2);
+        Build(extra: s => s.AddSingleton<IAnalyticsSource>(source).AddSingleton<IAnalyticsRunObserver>(observer), entitySource: false);
+        await Start([_tenantA]);
+        source.WhileReading = CancelTheRun;
+
+        await Cycle();
+
+        var run = (await Runs()).Single();
+        run.Status.Should().Be(AnalyticsBackfillStatus.Cancelled);
+        run.LockedBy.Should().BeNull();
+        observer.Seen.Should().BeEmpty();
+        (await Queued()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_run_cancelled_while_its_source_fails_stays_cancelled()
+    {
+        var source = new ScriptedSource(_tenantA, pages: 3, perPage: 2) { WrongTenantOnSecondPage = true };
+        Build(extra: s => s.AddSingleton<IAnalyticsSource>(source), entitySource: false);
+        await Start([_tenantA]);
+        // The second page is the one that lies about its company; cancel while it is being read.
+        source.WhileReading = () =>
+        {
+            source.WhileReading = CancelTheRun;
+            return Task.CompletedTask;
+        };
+
+        await Cycle();
+
+        (await Runs()).Single().Status.Should().Be(AnalyticsBackfillStatus.Cancelled);
+    }
+
+    private async Task CancelTheRun()
+    {
+        var run = (await Runs()).Single();
+        (await InScope(sp => sp.GetRequiredService<AnalyticsBackfillManager>().CancelAsync(run.Id, CancellationToken.None))).Should().BeTrue();
+    }
 }

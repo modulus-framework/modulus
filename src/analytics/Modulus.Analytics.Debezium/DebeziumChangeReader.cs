@@ -218,7 +218,15 @@ public sealed class DebeziumChangeReader
         AnalyticsFieldType.Decimal => element.ValueKind == JsonValueKind.String
             ? decimal.Parse(element.GetString()!, NumberStyles.Number, CultureInfo.InvariantCulture)
             : element.GetDecimal(),
-        AnalyticsFieldType.Boolean => element.ValueKind == JsonValueKind.True || (element.ValueKind == JsonValueKind.String && bool.Parse(element.GetString()!)),
+        // MySQL sends TINYINT(1) as a number. Anything that is not clearly a boolean is a problem, never a silent false.
+        AnalyticsFieldType.Boolean => element.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String => bool.Parse(element.GetString()!),
+            JsonValueKind.Number when element.GetInt64() is 0 or 1 => element.GetInt64() == 1,
+            _ => throw new FormatException("Not a boolean."),
+        },
         AnalyticsFieldType.Timestamp => element.ValueKind == JsonValueKind.Number
             // adaptive_time_microseconds: microseconds since the Unix epoch.
             ? DateTimeOffset.UnixEpoch.AddTicks(element.GetInt64() * 10)

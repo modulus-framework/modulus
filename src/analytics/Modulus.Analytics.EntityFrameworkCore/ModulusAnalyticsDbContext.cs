@@ -53,6 +53,8 @@ public class ModulusAnalyticsDbContext : DbContext
         {
             b.ToTable("analytics_backfill_runs");
             b.HasKey(r => r.Id);
+            // A worker saving a page must not undo a cancel made meanwhile: the save fails and the page is read again. No schema change.
+            b.Property(r => r.Status).IsConcurrencyToken();
             b.Property(r => r.Dataset).HasMaxLength(128).IsRequired();
             b.Property(r => r.Cursor).HasMaxLength(512);
             b.Property(r => r.LockedBy).HasMaxLength(64);

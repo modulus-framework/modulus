@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Modulus.Core.Abstractions;
 using Modulus.Tenancy.Lifecycle.Certificates;
 using Xunit;
@@ -233,6 +234,66 @@ public sealed class LifecycleTests
         operation.State.Should().Be(OperationState.Completed);
         harness.World.DeleteContexts.Count(c => c.Dataset == CatalogHandler.Products).Should().Be(1, "the finished dataset is not deleted twice");
         harness.World.Deleted.Should().Contain(CatalogHandler.Attachments);
+    }
+
+    [Fact]
+    public async Task An_export_expiring_never_ends_an_offboarding_that_still_has_data_to_delete()
+    {
+        using var harness = new Harness();
+        harness.Seed();
+        var provider = harness.Provider();
+        var operation = await provider.RequestOffboardingAsync(Company, "operator", exportFirst: true);
+        harness.World.FailOnce.Add(CatalogHandler.Attachments);
+        await ((Func<Task>)(() => provider.RunOperationAsync(operation.Id))).Should().ThrowAsync<IOException>();
+        var path = operation.ExportPath!;
+
+        harness.Clock.Advance(TimeSpan.FromDays(8));
+        await provider.RunRetentionAsync();
+
+        harness.Files.Files.Should().NotContainKey(path, "the archive still expires");
+        operation.ExportPath.Should().BeNull();
+        operation.State.Should().Be(OperationState.Failed);
+
+        await provider.RunOperationAsync(operation.Id);
+
+        operation.State.Should().Be(OperationState.Completed);
+        harness.World.Deleted.Should().Contain(CatalogHandler.Attachments);
+    }
+
+    [Fact]
+    public async Task An_operation_another_node_finished_while_this_one_waited_for_the_lock_is_not_run_again()
+    {
+        var locks = new FinishingLock();
+        using var harness = new Harness(extra: services => services.AddSingleton<IDistributedLock>(locks));
+        harness.Seed();
+        var provider = harness.Provider();
+        var operation = await provider.RequestOffboardingAsync(Company, "operator", exportFirst: false);
+        var store = harness.Store();
+        locks.OnAcquire = async () =>
+        {
+            var stored = (await store.FindOperationAsync(operation.Id, CancellationToken.None))!;
+            stored.State = OperationState.Completed;
+            await store.SaveOperationAsync(stored, CancellationToken.None);
+        };
+
+        await provider.RunOperationAsync(operation.Id);
+
+        harness.World.Deleted.Should().BeEmpty();
+        harness.Status.Statuses.Should().BeEmpty();
+    }
+
+    private sealed class FinishingLock : IDistributedLock, IAsyncDisposable
+    {
+        public Func<Task>? OnAcquire { get; set; }
+
+        public async Task<IAsyncDisposable?> TryAcquireAsync(string key, TimeSpan duration, CancellationToken ct = default)
+        {
+            if (OnAcquire is not null)
+                await OnAcquire();
+            return this;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Fact]

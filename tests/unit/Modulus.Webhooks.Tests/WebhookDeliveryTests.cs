@@ -307,3 +307,26 @@ public sealed class WebhookDeliveryTests
             request.Headers["webhook-signature"], request.Body,
             DateTimeOffset.FromUnixTimeSeconds(long.Parse(request.Headers["webhook-timestamp"], System.Globalization.CultureInfo.InvariantCulture)));
 }
+
+[Trait("Category", "Unit")]
+public sealed class WebhookShutdownTests
+{
+    [Fact]
+    public async Task A_shutdown_while_deliveries_wait_for_a_slot_keeps_what_was_already_sent()
+    {
+        await using var services = await WebhookTestServices.CreateAsync(
+            settings: new Dictionary<string, string?> { ["Webhooks:MaxConcurrency"] = "1" });
+        await services.AddSubscriptionAsync();
+        await services.AddSubscriptionAsync();
+        await services.PublishAsync(new OrderPlaced(Guid.NewGuid()));
+        using var shutdown = new CancellationTokenSource();
+        services.Endpoint.Enqueue(HttpStatusCode.OK, _ => shutdown.Cancel());
+
+        await using (var scope = services.Provider.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<WebhookDeliveryProcessor>().ProcessAsync(shutdown.Token);
+
+        var deliveries = await services.DeliveriesAsync();
+        deliveries.Should().ContainSingle(d => d.DeliveredAt != null, "it reached its endpoint, so it must not be sent again");
+        deliveries.Should().ContainSingle(d => d.DeliveredAt == null && d.LockedUntil == null && d.AttemptCount == 0, "the other one was never sent");
+    }
+}

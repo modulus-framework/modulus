@@ -75,8 +75,10 @@ internal sealed class ApprovalWorkflow(
     IEnumerable<IApprovalWorkflowObserver> observers,
     ILogger<ApprovalWorkflow> logger,
     TimeProvider? clock = null,
-    ISecurityAuditLog? audit = null) : IApprovalWorkflow
+    ISecurityAuditLog? audit = null,
+    IStepUpGate? stepUp = null) : IApprovalWorkflow
 {
+    private const string StepUpRequired = "STEP_UP_REQUIRED";
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     public async Task<ApprovalRequest> SubmitAsync(ApprovalSubmission submission, CancellationToken ct = default)
@@ -140,7 +142,8 @@ internal sealed class ApprovalWorkflow(
         var inbox = new List<ApprovalRequest>();
         foreach (var request in await requests.PendingAsync(ct))
         {
-            if (Eligibility(request, caller).Code is null)
+            // A request that only needs a fresh sign-in stays listed, so the approver knows it waits for them.
+            if (Eligibility(request, caller).Code is null or StepUpRequired)
                 inbox.Add(request);
         }
 
@@ -185,6 +188,8 @@ internal sealed class ApprovalWorkflow(
         var caller = RequireUser();
         var request = await LoadPendingAsync(id, ct);
         var (code, permission) = Eligibility(request, caller);
+        if (code is StepUpRequired)
+            throw new StepUpRequiredException(permission!);
         if (code is not null)
             throw Refusal(code, permission ?? request.Step!.Permission);
 
@@ -251,20 +256,29 @@ internal sealed class ApprovalWorkflow(
 
         var context = new ApprovalContext(request.Amount, request.Currency, request.DocumentType, request.OrgUnitId);
         string? failure = null;
+        string? needsSignIn = null;
         foreach (var permission in Permissions(step, request.Escalated))
         {
             if (!user.HasPermission(permission))
                 continue;
-            if (!step.CheckAuthority)
-                return (null, permission);
+            if (step.CheckAuthority)
+            {
+                var check = authority.Check(principal.Current, permission, context);
+                if (!check.IsWithinAuthority)
+                {
+                    failure ??= check.ReasonCode;
+                    continue;
+                }
+            }
 
-            var check = authority.Check(principal.Current, permission, context);
-            if (check.IsWithinAuthority)
+            if (stepUp is null || stepUp.IsSatisfied(permission))
                 return (null, permission);
-            failure ??= check.ReasonCode;
+            needsSignIn ??= permission;
         }
 
-        return (failure ?? ApprovalReasonCodes.NotAnApprover, null);
+        return needsSignIn is not null
+            ? (StepUpRequired, needsSignIn)
+            : (failure ?? ApprovalReasonCodes.NotAnApprover, null);
     }
 
     private static IEnumerable<string> Permissions(ApprovalStep step, bool escalated)

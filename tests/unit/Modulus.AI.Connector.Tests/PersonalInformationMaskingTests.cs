@@ -84,4 +84,27 @@ public sealed class PersonalInformationMaskingTests
         var json = JsonSerializer.Serialize(result);
         json.Should().Contain("Ann").And.NotContain("ann@example.test").And.NotContain("123");
     }
+
+    public class EmployeeBase
+    {
+        public decimal Salary { get; init; }
+    }
+
+    public sealed class Employee : EmployeeBase
+    {
+        public string Name { get; init; } = "";
+    }
+
+    [Fact]
+    public void A_profile_of_the_result_type_also_covers_inherited_fields()
+    {
+        var user = new User("people:read");
+        var services = new ServiceCollection();
+        services.AddSingleton<ICurrentUser>(user);
+        services.AddFieldSecurity<Employee>(FieldSecurityProfile.Define(p => p.Field("Salary", read: "people:salary:read")));
+        services.AddScoped<IFieldAuthorizer, FieldAuthorizer>();
+        var projector = new AiResultProjector(services.BuildServiceProvider(), user, Options.Create(new ModulusAiConnectorOptions()));
+
+        AiFieldCatalog.For(typeof(Employee)).Where(projector.CanRead).Select(f => f.Property!.Name).Should().Equal("Name");
+    }
 }

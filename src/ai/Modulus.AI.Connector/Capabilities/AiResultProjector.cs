@@ -34,11 +34,13 @@ internal sealed class AiResultProjector
         _options = options.Value;
     }
 
+    // Masks and profiles are those of the type the field was read from (ReflectedType), as IFieldAuthorizer.Redact does:
+    // the base class that declares an inherited property has no profile of its own.
     /// <summary>Whether the user may see field <paramref name="field"/>.</summary>
     public bool CanRead(AiField field)
         => !field.IsSecret
            && (field.Property is null
-               || (_fields.MaskFor(field.Property.DeclaringType!).CanRead(field.Property.Name) && MayReadPersonal(field.Property)));
+               || (_fields.MaskFor(field.Property.ReflectedType!).CanRead(field.Property.Name) && MayReadPersonal(field.Property)));
 
     // Opt-in (MaskPersonalInformation): personal-information fields need the Restricted clearance of the type's field-security profile.
     private bool MayReadPersonal(System.Reflection.PropertyInfo property)
@@ -46,7 +48,7 @@ internal sealed class AiResultProjector
         if (!_options.MaskPersonalInformation || !IsPersonal(property))
             return true;
 
-        var profile = _profiles.Find(property.DeclaringType!) ?? FieldSecurityProfile.Empty;
+        var profile = _profiles.Find(property.ReflectedType!) ?? FieldSecurityProfile.Empty;
         return profile.ReadRequirement(property.Name, FieldClassification.Restricted).IsSatisfiedBy(_currentUser.HasPermission);
     }
 

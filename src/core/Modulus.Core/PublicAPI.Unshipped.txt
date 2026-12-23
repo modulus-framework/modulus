@@ -52,3 +52,4 @@ Modulus.Core.Decoration.ServiceDecorationExtensions
 static Modulus.Core.Decoration.ServiceDecorationExtensions.Decorate<TService, TDecorator>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Modulus.Core.Decoration.ServiceDecorationExtensions.Decorate<TService>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<TService!, System.IServiceProvider!, TService!>! decorator) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Modulus.Core.Decoration.ServiceDecorationExtensions.TryDecorate<TService, TDecorator>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
+Modulus.Core.Abstractions.ICurrentUser.AgentRole.get -> string?

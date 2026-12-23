@@ -6,6 +6,7 @@ using System.Text.Json;
 using Modulus.AI.Connector.Capabilities;
 using Modulus.AI.Connector.Contract;
 using Modulus.AI.Connector.Data;
+using Modulus.Authorization.Scopes;
 
 /// <summary>A filter operator of the generated capabilities.</summary>
 internal enum AiFilterOperator
@@ -53,6 +54,8 @@ internal static class AiEntityQueries
     private static readonly MethodInfo StringContains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
     private static readonly MethodInfo StringStartsWith = typeof(string).GetMethod(nameof(string.StartsWith), [typeof(string)])!;
 
+    private static readonly MethodInfo PredicateMethod = typeof(AiEntityQueries).GetMethod(nameof(Predicate), BindingFlags.NonPublic | BindingFlags.Static)!;
+
     /// <summary>The fields an argument set refers to (each must be readable by the caller).</summary>
     public static IEnumerable<AiField> Referenced(AiQueryableDescriptor queryable, IEnumerable<string?> names)
         => names.Where(n => n is not null).Select(n => FieldOf(queryable, n!));
@@ -74,6 +77,57 @@ internal static class AiEntityQueries
         }
 
         return Expression.Lambda(body!, entity);
+    }
+
+    /// <summary>
+    /// What <paramref name="permission"/> covers of <paramref name="entityType"/> for the caller, as a predicate, or null
+    /// when nothing narrows it. An entity with a scope map follows <see cref="IScopeEnforcer"/> exactly; one without is
+    /// narrowed only when the caller's grants are (and then matches what the enforcer lets through, usually nothing).
+    /// </summary>
+    public static LambdaExpression? Scope(IServiceProvider services, Type entityType, string permission)
+    {
+        if (services.GetService<IScopeEnforcer>() is not { } scopes)
+            return null;
+        var scope = scopes.Describe(permission);
+        if (scope.IsTenantWide || (scope.IsNone && services.GetService<IScopeMapRegistry>()?.Find(entityType) is null))
+            return null;
+        return (LambdaExpression?)PredicateMethod.MakeGenericMethod(entityType).Invoke(null, [scopes, permission]);
+    }
+
+    /// <summary>Both predicates over the same entity; either may be null.</summary>
+    public static LambdaExpression? And(LambdaExpression? first, LambdaExpression? second)
+    {
+        if (first is null || second is null)
+            return first ?? second;
+        var parameter = first.Parameters[0];
+        var body = new Swap(second.Parameters[0], parameter).Visit(second.Body);
+        return Expression.Lambda(Expression.AndAlso(first.Body, body), parameter);
+    }
+
+    // The enforcer narrows a query; the entity source takes a predicate. So narrow an empty query and read back the Where
+    // calls it added. Anything else it might add cannot be carried over, so it refuses rather than widen.
+    private static LambdaExpression? Predicate<T>(IScopeEnforcer scopes, string permission)
+        where T : class
+    {
+        var rows = Enumerable.Empty<T>().AsQueryable();
+        var narrowed = scopes.Apply(rows, permission).Expression;
+        LambdaExpression? predicate = null;
+        while (!ReferenceEquals(narrowed, rows.Expression))
+        {
+            if (narrowed is not MethodCallExpression
+                {
+                    Method.Name: nameof(Queryable.Where),
+                    Arguments: [var source, UnaryExpression { Operand: LambdaExpression { Parameters.Count: 1 } where }],
+                })
+            {
+                throw new InvalidOperationException($"The scope of '{permission}' cannot be applied to '{typeof(T).Name}'.");
+            }
+
+            predicate = And(where, predicate);
+            narrowed = source;
+        }
+
+        return predicate;
     }
 
     /// <summary>The sort keys.</summary>
@@ -196,6 +250,11 @@ internal static class AiEntityQueries
     private static bool IsOrdered(Type type)
         => IsNumeric(type) || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly)
             || type == typeof(TimeOnly) || type == typeof(TimeSpan);
+
+    private sealed class Swap(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : base.VisitParameter(node);
+    }
 
     internal sealed class Holder<T>(T value)
     {

@@ -66,7 +66,7 @@ internal sealed class DorisAnalyticsSink : IAnalyticsSink, IDisposable
         string text;
         try
         {
-            var target = new Uri(settings.FeHttpUrl!, $"api/{Uri.EscapeDataString(settings.Database)}/{Uri.EscapeDataString(table)}/_stream_load");
+            var target = new Uri(new Uri(settings.FeHttpUrl!.AbsoluteUri.TrimEnd('/') + "/"), $"api/{Uri.EscapeDataString(settings.Database)}/{Uri.EscapeDataString(table)}/_stream_load");
             response = await SendLoadAsync(target, body, label, settings, cancellationToken).ConfigureAwait(false);
             text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         }

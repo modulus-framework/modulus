@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using Modulus.AI.Connector.Capabilities;
 using Modulus.AI.Connector.Data;
 using Modulus.AI.Connector.Indexing;
+using Modulus.Authorization.Scopes;
 using Modulus.Core.Abstractions;
 using Modulus.Core.Abstractions.Ai;
 using Xunit;
@@ -311,6 +312,30 @@ public sealed class IndexingAndQueryTests
         var response = await host.PostAsync("/capabilities/Catalog.Stock.Search:execute", "{}", host.Envelope(TestUsers.NoRights));
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Search_and_Calculate_return_only_the_records_the_permission_covers()
+    {
+        await using var host = await StartAsync(configure: s => s.AddScoped<IScopeEnforcer, NorthOnlyScope>());
+
+        var search = await host.PostAsync("/capabilities/Catalog.Stock.Search:execute", """{"args":{"filters":[{"field":"quantity","op":"ge","value":1}]}}""");
+        var total = await host.PostAsync("/capabilities/Catalog.Stock.Calculate:execute", """{"args":{"aggregate":"sum","field":"quantity"}}""");
+
+        (await JsonOf(search)).GetProperty("resources").EnumerateArray()
+            .Select(r => r.GetProperty("fields").GetProperty("sku").GetString()).Should().BeEquivalentTo(["W-1", "W-2"]);
+        (await JsonOf(total)).GetProperty("resources")[0].GetProperty("fields").GetProperty("value").GetDecimal().Should().Be(12m);
+    }
+
+    // A permission granted for the North warehouse only.
+    private sealed class NorthOnlyScope : IScopeEnforcer
+    {
+        public ResolvedScope Describe(string permission) => ResolvedScope.Of([new ScopeClause([PermissionScope.Own])]);
+
+        public IQueryable<T> Apply<T>(IQueryable<T> source, string permission) where T : class
+            => source.Where(row => ((StockLine)(object)row).Warehouse == "North");
+
+        public bool IsInScope(object record, string permission) => ((StockLine)record).Warehouse == "North";
     }
 
     [Fact]

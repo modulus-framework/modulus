@@ -52,7 +52,7 @@ public static partial class AuthorizationManagementExtensions
             {
                 return await next(context);
             }
-            catch (Exception ex) when (ex is ForbiddenException or ConflictException or NotFoundException or ValidationException or UnauthorizedException)
+            catch (Exception ex) when (ex is ForbiddenException or ConflictException or NotFoundException or ValidationException or UnauthorizedException or StepUpRequiredException)
             {
                 var error = ModulusErrorCatalog.Classify(ex);
                 var status = error.Kind switch
@@ -61,6 +61,7 @@ public static partial class AuthorizationManagementExtensions
                     ModulusErrorKind.Conflict => StatusCodes.Status409Conflict,
                     ModulusErrorKind.NotFound => StatusCodes.Status404NotFound,
                     ModulusErrorKind.Unauthenticated => StatusCodes.Status401Unauthorized,
+                    _ when ex is StepUpRequiredException => StatusCodes.Status401Unauthorized,
                     _ => StatusCodes.Status400BadRequest,
                 };
                 var detail = ex is ValidationException v ? string.Join(" ", v.Errors) : ex is UnauthorizedException ? error.Title : ex.Message;

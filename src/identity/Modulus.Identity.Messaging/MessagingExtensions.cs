@@ -27,7 +27,7 @@ public static class MessagingExtensions
             .ValidateOnStart();
 
         services.AddHttpClient<IIdentityEmailTransport, SendGridIdentityEmailTransport>((sp, client) =>
-            client.BaseAddress = new Uri(sp.GetRequiredService<IOptions<SendGridOptions>>().Value.BaseUrl));
+            client.BaseAddress = new Uri(sp.GetRequiredService<IOptions<SendGridOptions>>().Value.BaseUrl.TrimEnd('/') + "/"));
         services.TryAddScoped<IIdentityEmailSender>(sp => ActivatorUtilities.CreateInstance<SmtpIdentityEmailSender>(sp));
         return services;
     }
@@ -49,7 +49,7 @@ public static class MessagingExtensions
             .ValidateOnStart();
 
         services.AddHttpClient<IIdentitySmsSender, TwilioIdentitySmsSender>((sp, client) =>
-            client.BaseAddress = new Uri(sp.GetRequiredService<IOptions<TwilioOptions>>().Value.BaseUrl));
+            client.BaseAddress = new Uri(sp.GetRequiredService<IOptions<TwilioOptions>>().Value.BaseUrl.TrimEnd('/') + "/"));
         return services;
     }
 }

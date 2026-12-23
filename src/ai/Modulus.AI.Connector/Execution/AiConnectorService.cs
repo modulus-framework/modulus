@@ -255,6 +255,8 @@ internal sealed partial class AiConnectorService(
         var source = services.GetService<IAiEntitySource>()
             ?? throw new InvalidOperationException("No AI entity source is registered.");
         var max = options.Value;
+        // "Same permission, different data": a grant scoped to own or assigned records narrows these queries as it does a list.
+        var covered = AiEntityQueries.Scope(services, queryable.EntityType, queryable.Permission);
 
         if (capability.Generated == AiGeneratedCapability.Search)
         {
@@ -266,7 +268,10 @@ internal sealed partial class AiConnectorService(
 
             var rows = await source.ListAsync(
                 queryable.EntityType,
-                new AiEntityQuery(AiEntityQueries.Filter(queryable, search.Filters, max.MaxFilters), AiEntityQueries.Sort(queryable, search.Sort), take + 1),
+                new AiEntityQuery(
+                    AiEntityQueries.And(covered, AiEntityQueries.Filter(queryable, search.Filters, max.MaxFilters)),
+                    AiEntityQueries.Sort(queryable, search.Sort),
+                    take + 1),
                 ct);
             var resource = capability.ResourceType is not null && registry.TryGetResource(capability.ResourceType, out var r) ? r : null;
             return Json(projector.Project(rows, capability.Fields, resource, take));
@@ -277,7 +282,7 @@ internal sealed partial class AiConnectorService(
         var aggregates = await source.AggregateAsync(
             queryable.EntityType,
             new AiAggregateQuery(
-                AiEntityQueries.Filter(queryable, calculate.Filters, max.MaxFilters),
+                AiEntityQueries.And(covered, AiEntityQueries.Filter(queryable, calculate.Filters, max.MaxFilters)),
                 calculate.GroupBy is null ? null : AiEntityQueries.Selector(queryable, calculate.GroupBy),
                 calculate.Aggregate,
                 AiEntityQueries.AggregateField(queryable, calculate),

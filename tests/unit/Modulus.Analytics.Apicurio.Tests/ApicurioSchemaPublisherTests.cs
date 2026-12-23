@@ -79,6 +79,24 @@ public sealed class ApicurioSchemaPublisherTests
     }
 
     [Fact]
+    public async Task A_base_address_with_a_sub_path_keeps_it()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Analytics:Apicurio:BaseUrl"] = "http://proxy:8080/catalog",
+        }).Build();
+        var handler = new StubHandler(StubHandler.Json(HttpStatusCode.OK));
+        var services = new ServiceCollection();
+        services.AddModulusApicurio(config);
+        services.AddHttpClient<ApicurioSchemaPublisher>().ConfigurePrimaryHttpMessageHandler(() => handler);
+        using var provider = services.BuildServiceProvider();
+
+        await provider.GetRequiredService<ApicurioSchemaPublisher>().PublishAsync(Orders, "modulus-analytics", CancellationToken.None);
+
+        handler.Sent.Single().Path.Should().StartWith("/catalog/api");
+    }
+
+    [Fact]
     public async Task Registration_sends_the_bearer_token_and_validates_the_base_address()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

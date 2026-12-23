@@ -4,6 +4,7 @@ using Modulus.Core.Abstractions;
 using Modulus.Mediator.Abstractions;
 using Modulus.Mediator.Abstractions.Attributes;
 using Modulus.Mediator.Behaviors;
+using NSubstitute;
 using Xunit;
 
 namespace Modulus.Mediator.Tests;
@@ -119,6 +120,39 @@ public sealed class CachingBehaviorTests
         await behavior.HandleAsync(new UncachedQuery(), next, default);
 
         calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_result_cached_in_one_branch_is_not_served_in_another()
+    {
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var security = NSubstitute.Substitute.For<ISecurityContext>();
+        var behavior = new CachingBehavior<CachedQuery, string>(cache, securityContext: security);
+        var counter = new Counter();
+
+        security.BranchId.Returns(Guid.NewGuid());
+        await Invoke(behavior, counter);
+        security.BranchId.Returns(Guid.NewGuid());
+        await Invoke(behavior, counter);
+
+        counter.Calls.Should().Be(2);
+    }
+
+    // An agent's grants are capped by its own role, so what it may see can be less than what the person sees.
+    [Fact]
+    public async Task A_person_and_an_agent_acting_for_them_never_share_an_entry()
+    {
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var user = NSubstitute.Substitute.For<ICurrentUser>();
+        user.UserId.Returns(Guid.NewGuid());
+        var behavior = new CachingBehavior<CachedQuery, string>(cache, currentUser: user);
+        var counter = new Counter();
+
+        await Invoke(behavior, counter);
+        user.AgentRole.Returns("integration:assistant");
+        await Invoke(behavior, counter);
+
+        counter.Calls.Should().Be(2);
     }
 
     // ── Helpers & test doubles ──────────────────────────────────────

@@ -5,6 +5,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Modulus.Realtime.Delivery;
+using NSubstitute;
 using Xunit;
 
 [Trait("Category", "Unit")]
@@ -180,4 +181,29 @@ public sealed class RealtimeDeliveryTests
 
     [Events.Abstractions.IntegrationEventName("modulus.internal")]
     private sealed record ReservedEvent() : Events.Abstractions.IntegrationEventBase("modulus.internal");
+}
+
+[Trait("Category", "Unit")]
+public sealed class RealtimeConnectionTenantTests
+{
+    // Grants of a parent company, denies included, apply below it: a permission checked for a connection needs the whole line.
+    [Fact]
+    public void A_connection_keeps_the_companies_above_its_company()
+    {
+        var parent = Guid.NewGuid();
+        var child = Guid.NewGuid();
+        var current = NSubstitute.Substitute.For<Modulus.Core.Abstractions.ICurrentTenant>();
+        current.TenantId.Returns(child);
+        current.Lineage.Returns([child, parent]);
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext
+        {
+            RequestServices = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+                .AddSingleton(current)
+                .BuildServiceProvider(),
+        };
+
+        var connection = Modulus.Realtime.Transports.RealtimeConnectionFactory.Create(context, "c1", "sse", null, 10);
+
+        connection.Tenant!.Lineage.Should().Equal(child, parent);
+    }
 }

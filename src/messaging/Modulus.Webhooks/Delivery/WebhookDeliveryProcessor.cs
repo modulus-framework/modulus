@@ -75,7 +75,16 @@ internal sealed class WebhookDeliveryProcessor(
             if (secrets[subscription.Id] is not { Count: > 0 } keys)
                 return Outcome.Failure(null, "The signing secret cannot be decrypted (check the Data Protection key ring).", null);
 
-            await gate.WaitAsync(ct);
+            try
+            {
+                await gate.WaitAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                // Not sent: the others' outcomes must still be saved.
+                return Outcome.Cancelled();
+            }
+
             try
             {
                 return await SendAsync(delivery, subscription, keys, settings, ct);

@@ -86,6 +86,12 @@ public sealed class ApprovalWorkflowTests : IAsyncLifetime
                 return Task.FromResult(AuthenticateResult.NoResult());
             var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId.ToString()) };
             claims.AddRange(Request.Headers["X-Test-Permissions"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries).Select(p => new Claim("permission", p)));
+            if (Request.Headers.ContainsKey("X-Test-Mfa"))
+            {
+                claims.Add(new Claim(StepUpPolicy.MethodClaim, "mfa"));
+                claims.Add(new Claim(StepUpPolicy.AuthTimeClaim, Request.Headers["X-Test-Mfa"].ToString()));
+            }
+
             return Task.FromResult(AuthenticateResult.Success(
                 new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name)), Scheme.Name)));
         }
@@ -101,7 +107,11 @@ public sealed class ApprovalWorkflowTests : IAsyncLifetime
         builder.Services.AddSingleton<TimeProvider>(_clock);
         builder.Services.AddScoped<ICurrentUser, HttpUser>();
         // These hosts carry the caller's permissions as claims; the grant store is the source by default now.
-        builder.Services.AddModulusAuthorization(o => o.TrustPermissionClaims = true);
+        builder.Services.AddModulusAuthorization(o =>
+        {
+            o.TrustPermissionClaims = true;
+            o.StepUp.Permissions.Add("po:release");
+        });
         builder.Services.AddEfCoreAuthorizationStores(o => o.UseSqlite($"Data Source={_databasePath}").AddInterceptors(new BusyWaitInterceptor()));
         builder.Services.AddModulusAuthorizationManagement();
         builder.Services.AddApprovalWorkflow(o => o.EnableEscalation = false);
@@ -161,6 +171,25 @@ public sealed class ApprovalWorkflowTests : IAsyncLifetime
             command.CommandText = "PRAGMA busy_timeout = 10000;";
             command.ExecuteNonQuery();
         }
+    }
+
+    [Fact]
+    public async Task A_step_whose_permission_needs_step_up_is_decided_only_after_a_multi_factor_sign_in()
+    {
+        await ChainAsync("release", null, null, new { name = "release", permission = "po:release", checkAuthority = false });
+        using var requester = As(Guid.NewGuid());
+        var submitted = await requester.PostAsJsonAsync("/test/submit", new { documentType = "PurchaseOrder", documentId = "PO-SU", amount = 10 });
+        var id = (await submitted.Content.ReadFromJsonAsync<RequestView>())!.Id;
+        using var approver = As(Guid.NewGuid(), "po:release");
+
+        var refused = await approver.PostAsJsonAsync($"/authorization/approvals/requests/{id}/approve", new { });
+
+        refused.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("STEP_UP_REQUIRED");
+
+        approver.DefaultRequestHeaders.Add("X-Test-Mfa", _clock.GetUtcNow().ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var approved = await approver.PostAsJsonAsync($"/authorization/approvals/requests/{id}/approve", new { });
+        approved.StatusCode.Should().Be(HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
     }
 
     private sealed record SubmitBody(string DocumentType, string DocumentId, decimal Amount, string? Currency = null);

@@ -6511,6 +6511,26 @@ A second review pass, after release 3.5.0.
   **Not yet released.**
 - [x] MongoDB: pipeline updates could remove the tenant field, and an upsert with no tenant inserted an unowned document.
   **Not yet released.**
+- [x] A second sweep over the areas the first one left out. **Not yet released:**
+  - The approval workflow decided a step, and listed it in the inbox, without asking for step-up.
+  - A BFF section cached with `CachePerUser=false` was shared between users who only named a company in a request
+    header, so a non-member could be served a member's cached data.
+  - The AI connector's generated `Search` and `Calculate` ignored the permission's scope, so a grant limited to own or
+    assigned records returned every record of the company.
+  - AI connector field masking used the class that declares a property, so a field-security profile of the result type
+    did not apply to inherited fields.
+  - A shutdown while webhook deliveries waited for a send slot lost the record of those already sent, and they were sent
+    again.
+  - The query cache and BFF section cache did not tell a person from an agent acting for them, and the query cache did
+    not tell the selected branch apart.
+  - A realtime connection dropped the companies above its own, so a push permission check skipped a parent's grants.
+  - The Debezium reader stored a boolean sent as `1` as `false`.
+  - The export expiry sweep marked a failed offboarding `Expired`, so it could never be run again and the company's data
+    stayed. An offboarding already marked this way before the fix has to be requested again.
+  - A lifecycle operation was read before its lock was taken, so a second node could run a finished one again.
+  - Cancelling an analytics backfill while a page was being read was undone: the run became `Completed` (and started
+    the Airflow pipeline) or `Failed`.
+  - Analytics and messaging HTTP clients dropped a sub-path from their base address (`https://host/airflow`).
 
 **Open (decisions, not changed)**
 
@@ -6518,15 +6538,31 @@ A second review pass, after release 3.5.0.
   who creates it.
 - [ ] Removing a deny grant, or disabling a segregation-of-duties rule, needs only `authorization:manage`.
 - [ ] `analytics:manage` covers every company. It is for platform operators; do not grant it to a company role.
+- [ ] Record sharing names a record by its short class name and id, so two classes with the same name in different
+  modules share grants when their ids collide. Using the full name orphans the live shares.
+- [ ] Two concurrent submits of one document can create two pending approval requests. A fix needs a filtered unique
+  index, so a migration.
+- [ ] Step-up is not applied where code calls `ICurrentUser.HasPermission` directly: the data scope bypass permission,
+  the AI connector's generated queries, shop-floor account administration and `authorization:grant-any`.
+- [ ] A SCIM client can change the email of any account of its company, administrators included. Trust it as much as the
+  identity provider.
+- [ ] Two sign-ins at the same moment can both pass the concurrent-session limit.
+- [ ] A failed backfill sends its exception message to OpenLineage. A source's message could name data.
 
 **Review coverage** (selected paths, not every line)
 
-- Authorization: the management endpoints only. Not the stores, resolver, workflow, scopes, resource and field
-  authorizers or SCIM.
+- Authorization: management endpoints, permission resolver and grant store, approval workflow, delegation, access
+  request, record share and data quality stores, hierarchy and profiles, company provisioning, tenant filters, field
+  authorizer, scopes, record sharing.
 - MongoDB and per-tenant databases: the tenant collection, filter, repository, context and connection interceptor.
-- Token server: the token and authorize controllers, principal factory and limited-token checks.
-- BFF: proxy, edge middleware, session endpoints and composer. Not the session service or token stores.
-- Webhooks: tenant scoping of the management queries and fan-out only.
-- Analytics: management endpoint access rules only.
-- AI connector: envelope, API key and user authentication only.
-- CLI templates: a search for insecure settings only.
+- Token server: the token and authorize controllers, principal factory and limited-token checks. SCIM.
+- BFF: proxy, edge middleware, sessions, token stores, introspection and composer.
+- Webhooks: management API, fan-out, delivery and the outbound address guard.
+- Analytics: management access rules, capture dispatch, delivery, entity sources, sink quoting, Superset tokens,
+  the Debezium reader, and the Airflow, Apicurio, OpenMetadata and OpenLineage integrations.
+- AI connector: authentication, capability execution, extract and changes, field masking, revocation.
+- Media, file storage wrappers, realtime delivery, HTTP idempotency, query caching.
+- Sign-in: LDAP, SAML, federated exchange, passkeys, sessions.
+- Search, notifications, tenant data lifecycle, the gRPC and GraphQL libraries, and the tenant hand-over of
+  `Modulus.Messaging`. Not the rest of the two messaging stacks.
+- CLI templates: insecure settings, and the permission on generated HTTP, gRPC and GraphQL operations.

@@ -14,7 +14,10 @@ internal static class RealtimeConnectionFactory
     public static RealtimeConnection Create(HttpContext context, string id, string transport, IReadOnlyList<string>? types, int capacity)
     {
         var tenant = context.RequestServices.GetService<ICurrentTenant>();
-        var info = tenant?.TenantId is { } tenantId ? new TenantInfo(tenantId, tenant.TenantSlug ?? string.Empty) : null;
+        // The lineage too: a parent company's grants, denies included, apply below it, and permissions are checked with this.
+        var info = tenant?.TenantId is { } tenantId
+            ? new TenantInfo(tenantId, tenant.TenantSlug ?? string.Empty, Lineage: tenant.Lineage)
+            : null;
         return new RealtimeConnection(id, transport, context.User, info, types, capacity);
     }
 

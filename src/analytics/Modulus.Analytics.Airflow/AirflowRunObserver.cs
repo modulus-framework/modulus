@@ -30,7 +30,7 @@ internal sealed class AirflowRunObserver(IHttpClientFactory httpClients, IOption
         var path = $"api/v1/dags/{Uri.EscapeDataString(settings.DagId)}/dagRuns";
 
         using var client = httpClients.CreateClient(HttpClientName);
-        using var response = await client.PostAsJsonAsync(new Uri(settings.BaseUrl, path), body, cancellationToken).ConfigureAwait(false);
+        using var response = await client.PostAsJsonAsync(new Uri(new Uri(settings.BaseUrl.AbsoluteUri.TrimEnd('/') + "/"), path), body, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.Conflict)
         {
             return; // already started for this run

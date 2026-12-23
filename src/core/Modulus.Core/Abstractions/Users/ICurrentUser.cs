@@ -8,6 +8,13 @@ namespace Modulus.Core.Abstractions;
 public interface ICurrentUser
 {
     Guid? UserId { get; }
+
+    /// <summary>
+    /// The role of the AI agent acting for this user, whose grants cap the user's; null when the person acts directly. Anything that
+    /// keeps a per-user result (a cache) must keep it apart by this too.
+    /// </summary>
+    string? AgentRole => null;
+
     string? UserName { get; }
     string? Email { get; }
     bool IsAuthenticated { get; }

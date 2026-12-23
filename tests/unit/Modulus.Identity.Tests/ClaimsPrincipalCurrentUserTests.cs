@@ -30,6 +30,16 @@ public sealed class ClaimsPrincipalCurrentUserTests
         return new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType: "Test"));
     }
 
+    [Fact]
+    public void AgentRole_is_the_tokens_act_claim_and_null_for_a_person()
+    {
+        var agent = Authenticated(User);
+        ((ClaimsIdentity)agent.Identity!).AddClaim(new Claim("act", "integration:assistant"));
+
+        BuildCurrentUser(agent, withGrantStoreChecker: false).AgentRole.Should().Be("integration:assistant");
+        BuildCurrentUser(Authenticated(User), withGrantStoreChecker: false).AgentRole.Should().BeNull();
+    }
+
     private static ICurrentUser BuildCurrentUser(
         ClaimsPrincipal? principal,
         bool withGrantStoreChecker,
