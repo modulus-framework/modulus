@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -282,6 +283,17 @@ public sealed class NpgsqlOutboxInboxTests(NpgsqlBroker database) : IClassFixtur
         await Scalar($"INSERT INTO {table} (message_id, endpoint, message_type, body, headers, parked, attempts) VALUES (gen_random_uuid(), 'orders', 't', '{{}}', '{{}}', true, 100)");
         (await new NpgsqlParkedOutbox(source, table).ReplayParkedAsync("orders", 10)).Should().Be(1);
         (await Scalar($"SELECT count(*) FROM {table} WHERE NOT parked AND attempts = 0")).Should().Be(1L);
+    }
+
+    [Fact]
+    public void The_schema_check_covers_everything_the_script_adds()
+    {
+        var check = NpgsqlOutboxSql.SchemaIsCurrent("t");
+        var added = Regex.Matches(NpgsqlOutboxSql.Schema("t"), @"(?:ADD COLUMN|CREATE (?:UNIQUE )?INDEX) IF NOT EXISTS (\w+)")
+            .Select(m => m.Groups[1].Value)
+            .ToList();
+
+        added.Should().NotBeEmpty().And.OnlyContain(name => check.Contains(name));
     }
 
     private sealed class RefusingTransport(IMessageTransport inner) : IMessageTransport

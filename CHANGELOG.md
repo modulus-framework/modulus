@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Observability:** `UseModulusMetrics` / `UseModulusTracing` (and so `AddModulusOpenTelemetry`) did not subscribe to the Messaging, Webhooks, Realtime, Analytics and Identity meters or the Messaging and BFF traces, so none of them were exported.
+- **Messaging alert rules:** `MessagingParkedMessages` did not fire for the first parked message of an endpoint.
 - **Modulus.Messaging EF Core outbox:** a replica with a slow clock could send a message before an earlier waiting one with the same partition key.
 - **Modulus.Messaging Npgsql outbox:** the schema script, with its `ALTER TABLE` lock and ownership requirement, ran at every start. It now runs only when something is missing.
 

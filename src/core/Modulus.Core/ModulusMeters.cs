@@ -34,6 +34,12 @@ public static class ModulusMeters
         Caching.Name,
         Authorization.Name,
         Database.Name,
+        // Meters of packages this one does not reference, by name. Listening to a meter nobody creates costs nothing.
+        "Modulus.Analytics",
+        "Modulus.Identity",
+        "Modulus.Messaging",
+        "Modulus.Realtime",
+        "Modulus.Webhooks",
     ];
 
     /// <summary>Outbox: count of messages dispatched successfully.</summary>

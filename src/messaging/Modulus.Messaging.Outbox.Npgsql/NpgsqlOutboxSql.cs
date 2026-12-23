@@ -33,10 +33,12 @@ internal static class NpgsqlOutboxSql
         """;
 
     /// <summary>
-    /// True when the table in the current schema has everything <see cref="Schema"/> adds. Extend it with each addition.
+    /// True when the table in the current schema has every column and index <see cref="Schema"/> adds. A test compares the two.
     /// </summary>
     public static string SchemaIsCurrent(string table) => $"""
-        SELECT to_regclass(quote_ident(current_schema()) || '.{table}_partition_idx') IS NOT NULL
+        SELECT to_regclass(quote_ident(current_schema()) || '.{table}_ready_idx') IS NOT NULL
+           AND to_regclass(quote_ident(current_schema()) || '.{table}_schedule_idx') IS NOT NULL
+           AND to_regclass(quote_ident(current_schema()) || '.{table}_partition_idx') IS NOT NULL
            AND (SELECT count(*) FROM pg_attribute
                 WHERE attrelid = to_regclass(quote_ident(current_schema()) || '.{table}')
                   AND attname IN ('attempts', 'next_attempt_at', 'partition_key', 'last_error')

@@ -49,11 +49,18 @@ internal sealed class EfMessageOutbox<TContext>(TContext db) : IMessageOutbox
         }
     }
 
+    // Keys already looked up since the last save: later messages of them are stamped after the first by this process.
+    private readonly HashSet<(string Endpoint, string Key)> _lookedUp = [];
+
+    // EF runs one query at a time per context, and callers may publish several messages at once. Never disposed: it holds
+    // no handle unless AvailableWaitHandle is read.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
     // Another replica's clock may be ahead of this one. A message of a key must not be stamped before one of that key
     // which is already waiting, or it would overtake it.
     private async Task<long> NotBefore(string endpoint, string? partitionKey, CancellationToken cancellationToken)
     {
-        if (partitionKey is null)
+        if (partitionKey is null || !_lookedUp.Add((endpoint, partitionKey)))
         {
             return 0;
         }
@@ -75,18 +82,27 @@ internal sealed class EfMessageOutbox<TContext>(TContext db) : IMessageOutbox
         ArgumentNullException.ThrowIfNull(envelope);
         var type = envelope.Message.GetType();
         var partitionKey = PartitionKeyOf(envelope);
-        db.Set<OutboxRecord>().Add(new OutboxRecord
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            MessageId = envelope.MessageId,
-            Endpoint = envelope.Endpoint,
-            ConsumerKey = envelope.ConsumerKey,
-            MessageType = envelope.WireType ?? MessageUrn.Of(type),
-            Body = JsonSerializer.Serialize(envelope.Message, type),
-            Headers = JsonSerializer.Serialize(new Dictionary<string, string>(envelope.Headers, StringComparer.Ordinal)),
-            EnqueuedAt = NextEnqueueTime(await NotBefore(envelope.Endpoint, partitionKey, cancellationToken).ConfigureAwait(false)),
-            PartitionKey = partitionKey,
-            DeliverAt = deliverAt,
-            ScheduleToken = scheduleToken,
-        });
+            var notBefore = await NotBefore(envelope.Endpoint, partitionKey, cancellationToken).ConfigureAwait(false);
+            db.Set<OutboxRecord>().Add(new OutboxRecord
+            {
+                MessageId = envelope.MessageId,
+                Endpoint = envelope.Endpoint,
+                ConsumerKey = envelope.ConsumerKey,
+                MessageType = envelope.WireType ?? MessageUrn.Of(type),
+                Body = JsonSerializer.Serialize(envelope.Message, type),
+                Headers = JsonSerializer.Serialize(new Dictionary<string, string>(envelope.Headers, StringComparer.Ordinal)),
+                EnqueuedAt = NextEnqueueTime(notBefore),
+                PartitionKey = partitionKey,
+                DeliverAt = deliverAt,
+                ScheduleToken = scheduleToken,
+            });
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 }

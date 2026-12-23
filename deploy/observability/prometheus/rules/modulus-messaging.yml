@@ -5,7 +5,10 @@ groups:
   - name: modulus-messaging
     rules:
       - alert: MessagingParkedMessages
-        expr: sum by (messaging_destination_name) (increase(messaging_parked_messages_total[15m])) > 0
+        # The second half catches the first message of a new series, which increase() reports as no change.
+        expr: |
+          sum by (messaging_destination_name) (increase(messaging_parked_messages_total[15m])) > 0
+          or sum by (messaging_destination_name) (messaging_parked_messages_total unless messaging_parked_messages_total offset 15m) > 0
         for: 5m
         labels:
           severity: warning
@@ -23,7 +26,10 @@ groups:
           runbook: "docs/messaging/operations.md#parked-messages"
 
       - alert: MessagingOutboxParkedMessages
-        expr: sum by (messaging_destination_name) (increase(messaging_outbox_parked_messages_total[15m])) > 0
+        # The second half catches the first message of a new series, which increase() reports as no change.
+        expr: |
+          sum by (messaging_destination_name) (increase(messaging_outbox_parked_messages_total[15m])) > 0
+          or sum by (messaging_destination_name) (messaging_outbox_parked_messages_total unless messaging_outbox_parked_messages_total offset 15m) > 0
         labels:
           severity: warning
         annotations:

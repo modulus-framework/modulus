@@ -17,6 +17,8 @@ public static class ModulusActivitySources
         Mediator.Name,
         Events.Name,
         BackgroundJobs.Name,
+        "Modulus.Bff",
+        "Modulus.Messaging",
         "Modulus.GraphQL", // Modulus.GraphQL's own source; named here so this package need not reference it
         "Modulus.Database", // EF Core command spans (Modulus.EntityFrameworkCore's DatabaseTelemetryInterceptor)
     ];

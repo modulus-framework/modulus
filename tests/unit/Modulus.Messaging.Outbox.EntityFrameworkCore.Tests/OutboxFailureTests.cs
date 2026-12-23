@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -149,6 +150,53 @@ public sealed class OutboxFailureTests : IDisposable
 
         var rows = Rows();
         rows.Single(r => r.MessageId == second).EnqueuedAt.Should().BeAfter(rows.Single(r => r.MessageId == first).EnqueuedAt);
+    }
+
+    [Fact]
+    public async Task Messages_published_at_once_on_one_scope_are_all_stored()
+    {
+        await using (var db = new OutboxTestDb(_options))
+        {
+            var outbox = new EfMessageOutbox<OutboxTestDb>(db);
+            await Task.WhenAll(Enumerable.Range(0, 20).Select(i => Task.Run(() => outbox.Add(
+                new MessageEnvelope(Guid.CreateVersion7(), "orders", new PriceQuoteRequested(Guid.NewGuid()),
+                    new Dictionary<string, string> { [MessagingHeaders.PartitionKey] = $"key-{i % 3}" }),
+                CancellationToken.None))));
+            await db.SaveChangesAsync();
+        }
+
+        Rows().Should().HaveCount(20).And.OnlyHaveUniqueItems(r => r.EnqueuedAt);
+    }
+
+    [Fact]
+    public async Task A_parked_message_is_counted()
+    {
+        var endpoint = "poison-" + Guid.NewGuid().ToString("N");
+        _transport.Refuse = Add(endpoint);
+        var counted = 0L;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == "Modulus.Messaging" && instrument.Name == "messaging.outbox.parked.messages")
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+        {
+            foreach (var tag in tags)
+            {
+                if (tag.Value as string == endpoint)
+                {
+                    counted += value;
+                }
+            }
+        });
+        listener.Start();
+
+        await Dispatch(new EfOutboxOptions { MaxSendAttempts = 1 });
+
+        counted.Should().Be(1);
     }
 
     private Guid Add(string endpoint, string body = "{}", string? partition = null)
