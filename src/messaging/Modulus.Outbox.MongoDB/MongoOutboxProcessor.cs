@@ -71,7 +71,6 @@ public sealed class MongoOutboxProcessor(
             .ToListAsync(ct);
 
         HasMoreWork = candidateIds.Count >= options.BatchSize;
-        if (candidateIds.Count == 0) return;
 
         // Record outbox depth (pending messages not yet dispatched) as a delta.
         var depthFilter = Builders<MongoOutboxMessage>.Filter.And(
@@ -79,6 +78,7 @@ public sealed class MongoOutboxProcessor(
             Builders<MongoOutboxMessage>.Filter.Lt(m => m.RetryCount, options.MaxRetries));
         var depth = await collection.CountDocumentsAsync(depthFilter, cancellationToken: ct);
         ModulusMeters.ReportOutboxDepth("mongo", depth);
+        if (candidateIds.Count == 0) return;
 
         // 2. Atomically claim those rows. The filter re-checks ProcessedAt,
         //    LockedUntil AND NextAttemptAt server-side, so backoff cannot be
@@ -189,7 +189,8 @@ public sealed class MongoOutboxProcessor(
                     .Set(m => m.ProcessedAt, DateTime.UtcNow)
                     .Set(m => m.LockedBy, (string?)null)
                     .Set(m => m.LockedUntil, (DateTime?)null);
-                await collection.UpdateOneAsync(doneFilter, doneUpdate, cancellationToken: ct);
+                // Not `ct`: the message has been sent, and a shutdown must not lose that record.
+                await collection.UpdateOneAsync(doneFilter, doneUpdate, cancellationToken: CancellationToken.None);
 
                 ModulusMeters.OutboxDispatched.Add(1);
                 logger.LogDebug("Outbox dispatched {Id} ({Type})",
@@ -204,11 +205,23 @@ public sealed class MongoOutboxProcessor(
                     .Set(m => m.LockedBy, (string?)null)
                     .Set(m => m.LockedUntil, (DateTime?)null)
                     .Set(m => m.NextAttemptAt, DateTime.UtcNow.AddSeconds(options.DeferDelaySec));
-                await collection.UpdateOneAsync(deferFilter, deferUpdate, cancellationToken: ct);
+                await collection.UpdateOneAsync(deferFilter, deferUpdate, cancellationToken: CancellationToken.None);
 
                 ModulusMeters.OutboxDeferred.Add(1);
                 logger.LogDebug(dex,
                     "Outbox message {Id} deferred (inbox contention).", message.Id);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // A shutdown is not a failure of the message: hand it back without burning retry budget.
+                await collection.UpdateOneAsync(
+                    Builders<MongoOutboxMessage>.Filter.And(
+                        Builders<MongoOutboxMessage>.Filter.Eq(m => m.Id, message.Id),
+                        Builders<MongoOutboxMessage>.Filter.Eq(m => m.LockedBy, _instanceId)),
+                    Builders<MongoOutboxMessage>.Update
+                        .Set(m => m.LockedBy, (string?)null)
+                        .Set(m => m.LockedUntil, (DateTime?)null),
+                    cancellationToken: CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -229,7 +242,7 @@ public sealed class MongoOutboxProcessor(
                     .Set(m => m.LockedBy, (string?)null)
                     .Set(m => m.LockedUntil, (DateTime?)null)
                     .Set(m => m.NextAttemptAt, nextAttempt);
-                await collection.UpdateOneAsync(errFilter, errUpdate, cancellationToken: ct);
+                await collection.UpdateOneAsync(errFilter, errUpdate, cancellationToken: CancellationToken.None);
 
                 if (newRetry >= options.MaxRetries)
                 {

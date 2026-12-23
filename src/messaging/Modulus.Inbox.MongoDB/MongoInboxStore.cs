@@ -279,7 +279,9 @@ internal sealed class MongoInboxStore(
     {
         var filter = Builders<MongoInboxMessage>.Filter.And(
             Builders<MongoInboxMessage>.Filter.Eq(x => x.EventId, eventId),
-            Builders<MongoInboxMessage>.Filter.Eq(x => x.HandlerName, handlerName));
+            Builders<MongoInboxMessage>.Filter.Eq(x => x.HandlerName, handlerName),
+            // Only the claim still in progress: a claimant whose lease expired must not rewrite what its successor recorded.
+            Builders<MongoInboxMessage>.Filter.Eq(x => x.Status, InboxStatus.Processing));
         var update = Builders<MongoInboxMessage>.Update
             .Set(x => x.Status, InboxStatus.Processed)
             .Set(x => x.ProcessedAt, DateTime.UtcNow)
@@ -294,7 +296,9 @@ internal sealed class MongoInboxStore(
     {
         var filter = Builders<MongoInboxMessage>.Filter.And(
             Builders<MongoInboxMessage>.Filter.Eq(x => x.EventId, eventId),
-            Builders<MongoInboxMessage>.Filter.Eq(x => x.HandlerName, handlerName));
+            Builders<MongoInboxMessage>.Filter.Eq(x => x.HandlerName, handlerName),
+            // Only the claim still in progress: a claimant whose lease expired must not rewrite what its successor recorded.
+            Builders<MongoInboxMessage>.Filter.Eq(x => x.Status, InboxStatus.Processing));
         var update = Builders<MongoInboxMessage>.Update
             .Set(x => x.Status, InboxStatus.Failed)
             .Set(x => x.Error, error)

@@ -89,10 +89,8 @@ public static class SagaServiceCollectionExtensions
                 o.Decorate<IPipeline>(c =>
                 {
                     var inner = c.Get<IPipeline>();
-                    var step = new AmbientContextIncomingStep(
-                        ResolveOrNull<ICurrentTenant>(c),
-                        ResolveOrNull<ICorrelationContext>(c),
-                        ResolveOrNull<ITenantContextRestorer>(c));
+                    // Application services come from `sp`. Rebus's own resolution context (`c`) does not know them.
+                    var step = new ScopedAmbientContextStep(sp.GetRequiredService<IServiceScopeFactory>());
                     return new PipelineStepInjector(inner)
                         .OnReceive(step, PipelineRelativePosition.Before,
                             typeof(ActivateHandlersStep));
@@ -106,7 +104,7 @@ public static class SagaServiceCollectionExtensions
                         var inner = c.Get<IPipeline>();
                         var step = new PollyRetryStep(
                             pipeline,
-                            c.Get<ILogger<PollyRetryStep>>());
+                            sp.GetService<ILogger<PollyRetryStep>>());
                         return new PipelineStepInjector(inner)
                             .OnReceive(step, PipelineRelativePosition.Before,
                                 typeof(ActivateHandlersStep));
@@ -151,24 +149,6 @@ public static class SagaServiceCollectionExtensions
         }
 
         return services;
-    }
-
-    /// <summary>
-    /// Resolves a service from Rebus's resolution context when registered;
-    /// returns <see langword="null"/> instead of throwing for optional
-    /// dependencies (e.g. a messaging-only host without tenancy/correlation).
-    /// </summary>
-    private static T? ResolveOrNull<T>(IResolutionContext context)
-        where T : class
-    {
-        try
-        {
-            return context.Get<T>();
-        }
-        catch (ResolutionException)
-        {
-            return null;
-        }
     }
 
     /// <summary>

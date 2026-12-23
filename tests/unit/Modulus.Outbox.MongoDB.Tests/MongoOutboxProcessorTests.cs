@@ -95,6 +95,31 @@ public sealed class MongoOutboxProcessorTests : IAsyncLifetime
         (await ReadAllAsync()).Should().AllSatisfy(m => m.ProcessedAt.Should().NotBeNull());
     }
 
+    [Fact]
+    public async Task A_shutdown_during_dispatch_still_records_what_was_sent_and_burns_no_retry()
+    {
+        using var shutdown = new CancellationTokenSource();
+        var dispatcher = new RecordingDispatcher(async m =>
+        {
+            if (m.Payload == "{\"n\":1}")
+            {
+                await shutdown.CancelAsync(); // the event is already on the wire when the host stops
+                return;
+            }
+
+            shutdown.Token.ThrowIfCancellationRequested();
+        });
+        await SeedAsync(2);
+
+        await CreateProcessor(dispatcher, new OutboxOptions()).ProcessAsync(shutdown.Token);
+
+        var rows = await ReadAllAsync();
+        rows.Single(r => r.Payload == "{\"n\":1}").ProcessedAt.Should().NotBeNull();
+        var waiting = rows.Single(r => r.Payload == "{\"n\":2}");
+        waiting.RetryCount.Should().Be(0);
+        waiting.LockedBy.Should().BeNull();
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;

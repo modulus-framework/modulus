@@ -138,4 +138,18 @@ public sealed class MongoInboxStoreTests : IAsyncLifetime
         reclaimed.Should().NotBeNull("a claim held past its timeout means the claimant crashed and must be reclaimable");
         reclaimed!.Status.Should().Be(InboxStatus.Processing);
     }
+    [Fact]
+    public async Task A_late_failure_from_a_stale_claimant_does_not_reopen_a_processed_event()
+    {
+        var eventId = Guid.NewGuid();
+        await _store.TryClaimAsync(eventId, "handler-a", "test.event", "{}", maxRetries: 3, ClaimTimeout, CancellationToken.None);
+        await _store.MarkProcessedAsync(eventId, "handler-a", CancellationToken.None);
+
+        // The consumer whose claim had expired finishes after the one that took it over.
+        await _store.MarkFailedAsync(eventId, "handler-a", "too slow", CancellationToken.None);
+
+        var claim = await _store.TryClaimAsync(eventId, "handler-a", "test.event", "{}", maxRetries: 3, ClaimTimeout, CancellationToken.None);
+        claim.Should().BeNull("the event was handled and must not run again");
+    }
+
 }

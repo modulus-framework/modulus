@@ -80,7 +80,8 @@ public sealed class ScheduledOutboxTests : IAsyncLifetime
             await Task.Delay(untilDue + TimeSpan.FromMilliseconds(50));
         }
 
-        (await DispatchOnce()).Should().Be(1);
+        // A slow first dispatch that crossed the due time may already have sent it; either way it is sent exactly once.
+        (early + await DispatchOnce()).Should().Be(1);
 
         var log = _provider.GetRequiredService<DeliveredLog>();
         (await WaitForAsync(() => log.Orders.Count == 1)).Should().BeTrue();

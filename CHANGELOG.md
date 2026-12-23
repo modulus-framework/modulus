@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Cancelling an analytics backfill.** A cancel made while a page was being read was overwritten: the run ended `Completed`, which also started the Airflow pipeline, or `Failed`. The run status is now a concurrency token (no schema change).
+- **Sagas ran handlers outside their company (security).** Messages received through `Modulus.Sagas` never had their tenant or correlation id restored: the pipeline step looked the services up in Rebus's own container, which does not have them. Handlers now run in the message's company, and a message naming an unknown or inactive company goes to the error queue. Check data written by saga or Rebus-delivered handlers on multi-tenant apps.
+- **MongoDB inbox.** A consumer whose claim had expired could mark an already processed event as failed, so it ran again.
+- **Shutdown after sending.** The MongoDB outbox and the inbox could lose the record of a message already sent or handled when the host stopped, and repeat it. A shutdown also no longer counts as a failed attempt in the MongoDB outbox, and its queue-depth gauge now returns to zero.
 - **Kafka dead-letter failures.** When writing to the dead-letter topic failed for an unreadable message, a refused company or an event with no handler, the offset was committed anyway and the event was lost. It is now kept and retried.
 - **Lineage error text.** A backfill that gives up after its retries now sends OpenLineage the exception type, not its message, which could name data. The message stays on the run.
 - **Base addresses with a sub-path.** The Airflow, Apicurio, OpenMetadata, Superset, Doris, SendGrid and Twilio clients dropped a sub-path such as `https://host/airflow` when it had no trailing slash. If you worked around this by leaving the sub-path to a proxy rewrite, check the setting.

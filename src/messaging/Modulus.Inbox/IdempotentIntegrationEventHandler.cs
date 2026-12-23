@@ -152,7 +152,8 @@ public sealed class IdempotentIntegrationEventHandler<TEvent>(
         try
         {
             if (handlerError is null)
-                await store.MarkProcessedAsync(id, _handlerName, ct);
+                // The handler's effect has happened: a shutdown must not lose the record of it, or it runs again.
+                await store.MarkProcessedAsync(id, _handlerName, CancellationToken.None);
             else
                 await store.MarkFailedAsync(id, _handlerName, handlerError.Message, ct);
         }

@@ -333,4 +333,23 @@ public sealed class IdempotentHandlerTests
                 .Configure(mb.Entity<InboxMessage>());
         }
     }
+
+    [Fact]
+    public async Task A_handled_event_is_recorded_even_when_the_host_stops_right_after_the_handler()
+    {
+        using var shutdown = new CancellationTokenSource();
+        var store = Substitute.For<IInboxStore>();
+        store.TryClaimAsync(default, default!, default!, default!, default, default, default)
+            .ReturnsForAnyArgs(new InboxMessage { Status = InboxStatus.Processing });
+        var inner = Substitute.For<IIntegrationEventHandler<TestEvent>>();
+        inner.HandleAsync(Arg.Any<TestEvent>(), Arg.Any<CancellationToken>()).Returns(_ => shutdown.CancelAsync());
+        var sut = new IdempotentIntegrationEventHandler<TestEvent>(
+            inner, store,
+            Options.Create(new InboxOptions()),
+            NullLogger<IdempotentIntegrationEventHandler<TestEvent>>.Instance);
+
+        await sut.HandleAsync(new TestEvent(), shutdown.Token);
+
+        await store.Received(1).MarkProcessedAsync(Arg.Any<Guid>(), Arg.Any<string>(), CancellationToken.None);
+    }
 }

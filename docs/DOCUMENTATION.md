@@ -6531,6 +6531,10 @@ A second review pass, after release 3.5.0.
   - Cancelling an analytics backfill while a page was being read was undone: the run became `Completed` (and started
     the Airflow pipeline) or `Failed`.
   - The Kafka consumer committed past an event whose dead-letter write had failed, losing it (`DeadLetterTests`).
+  - **Sagas never restored the tenant.** The Rebus step resolved `ICurrentTenant` from Rebus's container, so handlers
+    ran with no company (`AmbientContextWiringTests`). **Published packages up to 3.5.0 have this.**
+  - The MongoDB inbox let a stale consumer reopen a processed event; the MongoDB outbox and the inbox lost the record
+    of work done when the host stopped.
   - A backfill that gave up sent the source's exception message to the lineage server. It now sends the exception
     type; the message stays on the run.
   - Analytics and messaging HTTP clients dropped a sub-path from their base address (`https://host/airflow`).
@@ -6568,5 +6572,6 @@ A second review pass, after release 3.5.0.
 - Search, notifications, tenant data lifecycle, the gRPC and GraphQL libraries, and the tenant hand-over of
   `Modulus.Messaging`.
 - Messaging: the bus's receive and retry path, the error-replay endpoints, wire type resolution, and the RabbitMQ and
-  Kafka publishers and consumers. Not the transports' internals, the sagas, or the two outbox/inbox implementations.
+  Kafka publishers and consumers. Not the transports' internals.
+- Module events: the outbox processors, the inbox stores and handler, and the Rebus saga pipeline.
 - CLI templates: insecure settings, and the permission on generated HTTP, gRPC and GraphQL operations.
