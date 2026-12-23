@@ -27,6 +27,7 @@ public static class MessagingEntityFrameworkOutboxExtensions
         }
 
         services.AddScoped<IMessageOutbox>(sp => new EfMessageOutbox<TContext>(sp.GetRequiredService<TContext>()));
+        services.AddScoped<IParkedOutbox>(sp => new EfParkedOutbox<TContext>(sp.GetRequiredService<TContext>()));
         if (options.RunDispatcher)
         {
             services.AddSingleton<IHostedService>(sp => new OutboxDispatcherService<TContext>(

@@ -9,6 +9,7 @@ The bus emits OpenTelemetry metrics, and the PostgreSQL transport adds a queue-d
 | Metric | Type | Meaning |
 |---|---|---|
 | `messaging.parked.messages` | counter, label `messaging.destination.name` | A message moved to `_error` or `_skipped`. |
+| `messaging.outbox.parked.messages` | counter, label `messaging.destination.name` | The outbox gave up sending a message. Replay it once the cause is fixed. |
 | `messaging.process.duration` | histogram, seconds | Time a consume attempt takes. |
 | `messaging.client.consumed.messages` | counter | Messages consumed. |
 | `messaging.client.sent.messages` | counter | Messages sent or published. |

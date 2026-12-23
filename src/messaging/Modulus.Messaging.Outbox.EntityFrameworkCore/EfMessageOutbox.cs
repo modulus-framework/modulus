@@ -7,10 +7,10 @@ namespace Modulus.Messaging.Outbox.EntityFrameworkCore;
 internal sealed class EfMessageOutbox<TContext>(TContext db) : IMessageOutbox
     where TContext : DbContext
 {
-    public Task Add(MessageEnvelope envelope, CancellationToken cancellationToken) => Insert(envelope, deliverAt: null, scheduleToken: null);
+    public Task Add(MessageEnvelope envelope, CancellationToken cancellationToken) => Insert(envelope, deliverAt: null, scheduleToken: null, cancellationToken);
 
     public Task AddScheduled(MessageEnvelope envelope, DateTimeOffset deliverAt, Guid scheduleToken, CancellationToken cancellationToken) =>
-        Insert(envelope, deliverAt.UtcDateTime, scheduleToken);
+        Insert(envelope, deliverAt.UtcDateTime, scheduleToken, cancellationToken);
 
     public Task<bool> CancelScheduled(Guid scheduleToken, CancellationToken cancellationToken) =>
         CancelRowsAsync(scheduleToken, cancellationToken);
@@ -36,12 +36,12 @@ internal sealed class EfMessageOutbox<TContext>(TContext db) : IMessageOutbox
 
     // Strictly increasing by at least a microsecond (the coarsest precision of the supported databases), so two rows
     // added by this process never tie and dispatch keeps their order.
-    private static DateTime NextEnqueueTime()
+    private static DateTime NextEnqueueTime(long notBefore)
     {
         while (true)
         {
             var last = Interlocked.Read(ref s_lastEnqueued);
-            var next = Math.Max(DateTime.UtcNow.Ticks, last + 10);
+            var next = Math.Max(Math.Max(DateTime.UtcNow.Ticks, notBefore), last + 10);
             if (Interlocked.CompareExchange(ref s_lastEnqueued, next, last) == last)
             {
                 return new DateTime(next, DateTimeKind.Utc);
@@ -49,15 +49,32 @@ internal sealed class EfMessageOutbox<TContext>(TContext db) : IMessageOutbox
         }
     }
 
+    // Another replica's clock may be ahead of this one. A message of a key must not be stamped before one of that key
+    // which is already waiting, or it would overtake it.
+    private async Task<long> NotBefore(string endpoint, string? partitionKey, CancellationToken cancellationToken)
+    {
+        if (partitionKey is null)
+        {
+            return 0;
+        }
+
+        var newest = await db.Set<OutboxRecord>()
+            .Where(r => r.Endpoint == endpoint && r.PartitionKey == partitionKey)
+            .MaxAsync(r => (DateTime?)r.EnqueuedAt, cancellationToken)
+            .ConfigureAwait(false);
+        return newest is { } time ? time.Ticks + 10 : 0;
+    }
+
     private static string? PartitionKeyOf(MessageEnvelope envelope) =>
         envelope.Headers.TryGetValue(MessagingHeaders.PartitionKey, out var key)
             ? key[..Math.Min(key.Length, MessagingOutboxModelBuilderExtensions.PartitionKeyLength)]
             : null;
 
-    private Task Insert(MessageEnvelope envelope, DateTime? deliverAt, Guid? scheduleToken)
+    private async Task Insert(MessageEnvelope envelope, DateTime? deliverAt, Guid? scheduleToken, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         var type = envelope.Message.GetType();
+        var partitionKey = PartitionKeyOf(envelope);
         db.Set<OutboxRecord>().Add(new OutboxRecord
         {
             MessageId = envelope.MessageId,
@@ -66,11 +83,10 @@ internal sealed class EfMessageOutbox<TContext>(TContext db) : IMessageOutbox
             MessageType = envelope.WireType ?? MessageUrn.Of(type),
             Body = JsonSerializer.Serialize(envelope.Message, type),
             Headers = JsonSerializer.Serialize(new Dictionary<string, string>(envelope.Headers, StringComparer.Ordinal)),
-            EnqueuedAt = NextEnqueueTime(),
-            PartitionKey = PartitionKeyOf(envelope),
+            EnqueuedAt = NextEnqueueTime(await NotBefore(envelope.Endpoint, partitionKey, cancellationToken).ConfigureAwait(false)),
+            PartitionKey = partitionKey,
             DeliverAt = deliverAt,
             ScheduleToken = scheduleToken,
         });
-        return Task.CompletedTask;
     }
 }

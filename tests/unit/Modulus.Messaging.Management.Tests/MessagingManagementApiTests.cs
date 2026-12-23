@@ -57,6 +57,26 @@ public sealed class MessagingManagementApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_application_without_a_messaging_outbox_has_nothing_to_replay()
+    {
+        using var client = AsUser(MessagingManagementExtensions.ReplayPermission);
+
+        var response = await client.PostAsync($"/messaging/errors/outbox/{Endpoint}/replay", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task The_outbox_replay_needs_the_permission()
+    {
+        using var client = AsUser("orders:read");
+
+        var response = await client.PostAsync($"/messaging/errors/outbox/{Endpoint}/replay", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task Anonymous_callers_are_refused()
     {
         using var client = _app.GetTestClient();

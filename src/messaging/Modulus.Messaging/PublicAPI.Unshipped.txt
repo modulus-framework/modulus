@@ -172,3 +172,5 @@ Modulus.Messaging.MessagingBusBuilder.UseMessageNameFormatter(System.Func<System
 *REMOVED*Modulus.Messaging.MessageEnvelope.Deconstruct(out System.Guid MessageId, out string! Endpoint, out object! Message, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Headers, out string? ConsumerKey) -> void
 *REMOVED*Modulus.Messaging.MessageEnvelope.MessageEnvelope(System.Guid MessageId, string! Endpoint, object! Message, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Headers, string? ConsumerKey = null) -> void
 Modulus.Messaging.MessagingBusBuilder.AcceptUnboundEncryptedTenant() -> Modulus.Messaging.MessagingBusBuilder!
+Modulus.Messaging.IParkedOutbox
+Modulus.Messaging.IParkedOutbox.ReplayParkedAsync(string! endpoint, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!

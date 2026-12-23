@@ -99,6 +99,7 @@ public static class OutboxDispatch
                 if (!TryRebuild(row, out envelope))
                 {
                     await FailAsync(mine, row.Attempts, "The message type cannot be resolved.", nextAttempt: null, cancellationToken).ConfigureAwait(false);
+                    OutboxMetrics.Parked(row.Endpoint);
                     logger.LogError("Parked outbox message {MessageId}: its type {MessageType} cannot be resolved", row.MessageId, row.MessageType);
                     continue;
                 }
@@ -106,6 +107,7 @@ public static class OutboxDispatch
             catch (Exception exception)
             {
                 await FailAsync(mine, row.Attempts, Describe(exception), nextAttempt: null, cancellationToken).ConfigureAwait(false);
+                OutboxMetrics.Parked(row.Endpoint);
                 logger.LogError(exception, "Parked outbox message {MessageId}: it cannot be rebuilt", row.MessageId);
                 continue;
             }
@@ -120,6 +122,11 @@ public static class OutboxDispatch
                 var attempts = row.Attempts + 1;
                 DateTime? next = attempts >= options.MaxSendAttempts ? null : DateTime.UtcNow + Delay(options, attempts);
                 await FailAsync(mine, attempts, Describe(exception), next, cancellationToken).ConfigureAwait(false);
+                if (next is null)
+                {
+                    OutboxMetrics.Parked(row.Endpoint);
+                }
+
                 logger.LogError(exception, next is null
                     ? "Parked outbox message {MessageId} after {Attempts} failed sends"
                     : "Sending outbox message {MessageId} failed (attempt {Attempts})", row.MessageId, attempts);

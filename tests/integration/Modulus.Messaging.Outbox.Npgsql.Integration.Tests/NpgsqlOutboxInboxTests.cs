@@ -264,6 +264,26 @@ public sealed class NpgsqlOutboxInboxTests(NpgsqlBroker database) : IClassFixtur
         ((long)(await columns.ExecuteScalarAsync())!).Should().Be(4);
     }
 
+    [Fact]
+    public async Task A_current_schema_is_recognised_and_parked_rows_replay()
+    {
+        await using var source = NpgsqlDataSource.Create(database.ConnectionString);
+        const string table = "parked_outbox";
+        async Task<object?> Scalar(string sql)
+        {
+            await using var command = source.CreateCommand(sql);
+            return await command.ExecuteScalarAsync();
+        }
+
+        (await Scalar(NpgsqlOutboxSql.SchemaIsCurrent(table))).Should().Be(false, "there is no table yet");
+        await Scalar(NpgsqlOutboxSql.Schema(table));
+        (await Scalar(NpgsqlOutboxSql.SchemaIsCurrent(table))).Should().Be(true);
+
+        await Scalar($"INSERT INTO {table} (message_id, endpoint, message_type, body, headers, parked, attempts) VALUES (gen_random_uuid(), 'orders', 't', '{{}}', '{{}}', true, 100)");
+        (await new NpgsqlParkedOutbox(source, table).ReplayParkedAsync("orders", 10)).Should().Be(1);
+        (await Scalar($"SELECT count(*) FROM {table} WHERE NOT parked AND attempts = 0")).Should().Be(1L);
+    }
+
     private sealed class RefusingTransport(IMessageTransport inner) : IMessageTransport
     {
         public Task Send(MessageEnvelope envelope, CancellationToken cancellationToken) =>

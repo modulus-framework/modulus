@@ -22,6 +22,14 @@ groups:
           summary: "More than 50 messages parked in 10 minutes on {{ $labels.messaging_destination_name }}"
           runbook: "docs/messaging/operations.md#parked-messages"
 
+      - alert: MessagingOutboxParkedMessages
+        expr: sum by (messaging_destination_name) (increase(messaging_outbox_parked_messages_total[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The outbox gave up sending messages for {{ $labels.messaging_destination_name }}"
+          runbook: "docs/messaging/operations.md#outbox"
+
       - alert: MessagingSlowConsumers
         expr: histogram_quantile(0.95, sum by (le, messaging_destination_name) (rate(messaging_process_duration_seconds_bucket[10m]))) > 5
         for: 10m

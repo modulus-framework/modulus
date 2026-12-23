@@ -56,7 +56,7 @@ AES-256 data key. The data keys sit in the key ring file sealed to the recipient
 - If any of the recipient keys or key ring settings is present but the key pair is incomplete, the application fails at startup rather than storing personal data unencrypted.
 - Keep `Purpose` stable. A value encrypted under one purpose does not open under another.
 - Coming from Data Protection: keep `AddModulusPersonalDataProtection` and call it **before** `AddModulusPostQuantumCryptography`. Old values are then read by the previous protector, and each row is encrypted the new way when the property is next written (mark it modified to force it). Without that call, old values fail to read.
-- `IPersonalDataProtector.Hash` uses the new `SearchHashKey`, so hash columns must be recomputed.
+- `IPersonalDataProtector.Hash` uses `Cryptography:PostQuantum:SearchHashKey`. Set it to the same value as `PersonalDataProtection:SearchHashKey` (at least 32 bytes) and existing hash columns keep matching. With a different key, recompute them, or lookups by hash find nothing.
 - A column that holds plaintext needs a one-off encryption pass.
 
 ## Signatures

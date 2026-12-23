@@ -42,7 +42,10 @@ public static class MessagingManagementExtensions
                 PermissionSensitivity.Critical));
     }
 
-    /// <summary>Maps <c>POST {prefix}/{endpoint}/replay?limit=</c>, guarded by <see cref="ReplayPermission"/>.</summary>
+    /// <summary>
+    /// Maps <c>POST {prefix}/{endpoint}/replay?limit=</c> and, for rows the outbox gave up sending,
+    /// <c>POST {prefix}/outbox/{endpoint}/replay?limit=</c>, both guarded by <see cref="ReplayPermission"/>.
+    /// </summary>
     public static RouteGroupBuilder MapModulusMessagingErrors(
         this IEndpointRouteBuilder endpoints,
         string prefix = "/messaging/errors")
@@ -79,6 +82,36 @@ public static class MessagingManagementExtensions
             return Results.Ok(new MessageErrorReplayResponse(endpoint, moved));
         })
         .WithSummary("Replay parked messages of an endpoint");
+
+        group.MapPost("/outbox/{endpoint}/replay", async (
+            string endpoint,
+            int? limit,
+            HttpContext http,
+            ICurrentUser currentUser,
+            ILoggerFactory loggerFactory,
+            CancellationToken cancellationToken) =>
+        {
+            var count = limit ?? DefaultReplayLimit;
+            if (count is < 1 or > MaxReplayLimit)
+            {
+                return Results.BadRequest($"limit must be between 1 and {MaxReplayLimit}.");
+            }
+
+            // Only an application with a messaging outbox has one.
+            if (http.RequestServices.GetService<IParkedOutbox>() is not { } outbox)
+            {
+                return Results.NotFound();
+            }
+
+            var moved = await outbox.ReplayParkedAsync(endpoint, count, cancellationToken);
+            loggerFactory.CreateLogger("Modulus.Messaging.Management").LogInformation(
+                "Replayed {Moved} parked outbox messages of {Endpoint} by {User}",
+                moved,
+                endpoint,
+                currentUser.UserId?.ToString() ?? "unknown");
+            return Results.Ok(new MessageErrorReplayResponse(endpoint, moved));
+        })
+        .WithSummary("Replay parked outbox messages of an endpoint");
 
         return group;
     }

@@ -36,6 +36,7 @@ public static class MessagingNpgsqlOutboxExtensions
 
         services.AddModulusMessagingNpgsqlUnitOfWork();
         services.AddScoped<IMessageOutbox>(sp => new NpgsqlMessageOutbox(sp.GetRequiredService<INpgsqlUnitOfWork>(), options.Table));
+        services.AddSingleton<IParkedOutbox>(sp => new NpgsqlParkedOutbox(sp.GetRequiredService<NpgsqlDataSource>(), options.Table));
         if (options.RunDispatcher)
         {
             services.AddSingleton<IHostedService>(sp => new NpgsqlOutboxDispatcherService(

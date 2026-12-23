@@ -32,6 +32,24 @@ internal static class NpgsqlOutboxSql
         CREATE INDEX IF NOT EXISTS {table}_partition_idx ON {table} (endpoint, partition_key, id) WHERE partition_key IS NOT NULL;
         """;
 
+    /// <summary>
+    /// True when the table in the current schema has everything <see cref="Schema"/> adds. Extend it with each addition.
+    /// </summary>
+    public static string SchemaIsCurrent(string table) => $"""
+        SELECT to_regclass(quote_ident(current_schema()) || '.{table}_partition_idx') IS NOT NULL
+           AND (SELECT count(*) FROM pg_attribute
+                WHERE attrelid = to_regclass(quote_ident(current_schema()) || '.{table}')
+                  AND attname IN ('attempts', 'next_attempt_at', 'partition_key', 'last_error')
+                  AND NOT attisdropped) = 4
+        """;
+
+    public static string ReplayParked(string table) => $"""
+        UPDATE {table}
+        SET parked = false, attempts = 0, next_attempt_at = NULL
+        WHERE parked AND id IN (
+            SELECT id FROM {table} WHERE parked AND endpoint = @endpoint ORDER BY id LIMIT @limit)
+        """;
+
     public static string Insert(string table) =>
         $"""
         INSERT INTO {table} (message_id, endpoint, consumer_key, message_type, body, headers, deliver_at, schedule_token, partition_key)

@@ -107,6 +107,50 @@ public sealed class OutboxFailureTests : IDisposable
         _transport.Sent.Should().Equal(first, second);
     }
 
+    [Fact]
+    public async Task Replaying_makes_the_oldest_parked_rows_of_an_endpoint_due_again()
+    {
+        var first = Add("orders");
+        var second = Add("orders");
+        var other = Add("invoices");
+        await using (var db = new OutboxTestDb(_options))
+        {
+            await db.Set<OutboxRecord>().ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Parked, true)
+                .SetProperty(r => r.Attempts, 100));
+        }
+
+        await using (var db = new OutboxTestDb(_options))
+        {
+            (await new EfParkedOutbox<OutboxTestDb>(db).ReplayParkedAsync("orders", 1)).Should().Be(1);
+        }
+
+        var rows = Rows();
+        rows.Single(r => r.MessageId == first).Should().Match<OutboxRecord>(r => !r.Parked && r.Attempts == 0);
+        rows.Where(r => r.MessageId == second || r.MessageId == other).Should().OnlyContain(r => r.Parked);
+    }
+
+    [Fact]
+    public async Task A_message_is_not_stamped_before_a_waiting_one_of_its_key()
+    {
+        // As left by a replica whose clock runs an hour ahead.
+        _enqueued = DateTime.UtcNow.AddHours(1);
+        var first = Add("orders", partition: "a");
+
+        var second = Guid.CreateVersion7();
+        await using (var db = new OutboxTestDb(_options))
+        {
+            await new EfMessageOutbox<OutboxTestDb>(db).Add(
+                new MessageEnvelope(second, "orders", new PriceQuoteRequested(Guid.NewGuid()),
+                    new Dictionary<string, string> { [MessagingHeaders.PartitionKey] = "a" }),
+                CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+
+        var rows = Rows();
+        rows.Single(r => r.MessageId == second).EnqueuedAt.Should().BeAfter(rows.Single(r => r.MessageId == first).EnqueuedAt);
+    }
+
     private Guid Add(string endpoint, string body = "{}", string? partition = null)
     {
         using var db = new OutboxTestDb(_options);

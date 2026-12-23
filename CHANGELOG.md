@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Modulus.Messaging outbox:** parked rows can be replayed (`IParkedOutbox`, and `POST /messaging/errors/outbox/{endpoint}/replay` in Messaging.Management), and `messaging.outbox.parked.messages` counts them, with a Prometheus alert rule.
+
+### Fixed
+
+- **Modulus.Messaging EF Core outbox:** a replica with a slow clock could send a message before an earlier waiting one with the same partition key.
+- **Modulus.Messaging Npgsql outbox:** the schema script, with its `ALTER TABLE` lock and ownership requirement, ran at every start. It now runs only when something is missing.
+
 ## [3.5.0] - 2026-12-22
 
 ### Fixed

@@ -83,6 +83,7 @@ public static class NpgsqlOutboxDispatch
                 if (!TryRebuild(row, out envelope))
                 {
                     await FailAsync(dataSource, table, row, token, row.Attempts, "The message cannot be rebuilt.", delay: null, cancellationToken).ConfigureAwait(false);
+                    OutboxMetrics.Parked(row.Endpoint);
                     logger.LogError("Parked outbox message {MessageId}: it cannot be rebuilt as {MessageType}", row.MessageId, row.MessageType);
                     continue;
                 }
@@ -90,6 +91,7 @@ public static class NpgsqlOutboxDispatch
             catch (Exception exception)
             {
                 await FailAsync(dataSource, table, row, token, row.Attempts, Describe(exception), delay: null, cancellationToken).ConfigureAwait(false);
+                OutboxMetrics.Parked(row.Endpoint);
                 logger.LogError(exception, "Parked outbox message {MessageId}: it cannot be rebuilt", row.MessageId);
                 continue;
             }
@@ -104,6 +106,11 @@ public static class NpgsqlOutboxDispatch
                 var attempts = row.Attempts + 1;
                 TimeSpan? delay = attempts >= options.MaxSendAttempts ? null : options.DelayAfter(attempts);
                 await FailAsync(dataSource, table, row, token, attempts, Describe(exception), delay, cancellationToken).ConfigureAwait(false);
+                if (delay is null)
+                {
+                    OutboxMetrics.Parked(row.Endpoint);
+                }
+
                 logger.LogError(exception, delay is null
                     ? "Parked outbox message {MessageId} after {Attempts} failed sends"
                     : "Sending outbox message {MessageId} failed (attempt {Attempts})", row.MessageId, attempts);

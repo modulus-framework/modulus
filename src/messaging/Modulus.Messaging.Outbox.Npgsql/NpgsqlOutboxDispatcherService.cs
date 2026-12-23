@@ -16,8 +16,7 @@ internal sealed class NpgsqlOutboxDispatcherService(
         var transport = services.GetRequiredService<IMessageTransport>();
         if (options.CreateSchema)
         {
-            await using var schema = dataSource.CreateCommand(NpgsqlOutboxSql.Schema(options.Table));
-            await schema.ExecuteNonQueryAsync(stoppingToken).ConfigureAwait(false);
+            await CreateSchemaAsync(stoppingToken).ConfigureAwait(false);
         }
 
         while (!stoppingToken.IsCancellationRequested)
@@ -51,5 +50,20 @@ internal sealed class NpgsqlOutboxDispatcherService(
                 return;
             }
         }
+    }
+
+    // ALTER TABLE needs ownership and locks the table even when it adds nothing, so a current schema is left alone.
+    private async Task CreateSchemaAsync(CancellationToken cancellationToken)
+    {
+        await using (var check = dataSource.CreateCommand(NpgsqlOutboxSql.SchemaIsCurrent(options.Table)))
+        {
+            if (await check.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
+            {
+                return;
+            }
+        }
+
+        await using var schema = dataSource.CreateCommand(NpgsqlOutboxSql.Schema(options.Table));
+        await schema.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 }
