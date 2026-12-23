@@ -919,6 +919,9 @@ isolation, hash-chained security audit, probe suite), and the provider integrati
   dead-letters the outbox row or broker message, or drops the job. **Enter the verified tenant in the frame that runs the
   work** (`using var t = sp.EnterTenant(await sp.VerifyTenantAsync(id, ct));`): an `AsyncLocal` set inside an `async`
   helper does not flow back to its caller. The inbox stamps `InboxMessage.TenantId`.
+- **Query filters are re-applied when the model is complete** (`ModuleDbContext.ConfigureConventions`). A module's own
+  `HasQueryFilter` after `base.OnModelCreating` is AND-combined with the soft-delete, tenant and org filters (it can never
+  widen them), and a late-mapped entity is filtered too (it gets no table prefix). Keep the base call in any override.
 - **Write guard.** Outside the host context `ModuleDbContext.SaveChangesAsync` throws `CrossTenantWriteException`
   (`403`) for a foreign-stamped insert, a changed `TenantId`, or an update/delete of another tenant's row.
 - **Storage.** `Storage:IsolateTenants` wraps every provider (`UseFileStorageProvider<T>`) in

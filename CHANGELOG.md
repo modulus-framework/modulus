@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Security (tenant isolation):** a module that called `HasQueryFilter` after `base.OnModelCreating` replaced the tenant and soft-delete filter, so a company could read other companies' rows, and an entity with a marker that was first mapped there had no filter at all. The isolation filters are now re-applied when the model is complete, and a module's own filter narrows them. **Upgrade note:** a filter that deliberately widened tenant visibility, or `HasQueryFilter(null)` that removed it, no longer does; use the host context or `IgnoreQueryFilters()` with `CrossTenantSql.Allow(reason)`. An override of `ConfigureConventions` must call the base method.
 - **Observability:** `UseModulusMetrics` / `UseModulusTracing` (and so `AddModulusOpenTelemetry`) did not subscribe to the Messaging, Webhooks, Realtime, Analytics and Identity meters or the Messaging and BFF traces, so none of them were exported.
 - **Messaging alert rules:** `MessagingParkedMessages` did not fire for the first parked message of an endpoint.
 - **Modulus.Messaging EF Core outbox:** a replica with a slow clock could send a message before an earlier waiting one with the same partition key.

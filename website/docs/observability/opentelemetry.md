@@ -25,6 +25,9 @@ services.AddOpenTelemetry()
 services.AddModulusObservability(); // registers TracingBehavior only
 ```
 
+Both cover every Modulus package, including Messaging, Webhooks, Realtime, Analytics, Identity and the BFF. If you
+subscribe by name instead, list each meter and source you want.
+
 ## Configuration
 
 ```json
@@ -60,7 +63,7 @@ Automatically creates spans for mediator operations (registered by
 ### Custom Spans
 
 ```csharp
-using var activity = ModulusActivitySources.Start("MyOperation");
+using var activity = ModulusActivitySources.Mediator.StartActivity("MyOperation");
 
 // Your logic here
 activity?.SetTag("product.id", productId);

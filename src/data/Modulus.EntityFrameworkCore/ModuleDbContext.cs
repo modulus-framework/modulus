@@ -20,6 +20,8 @@ using Modulus.Events;
 using Modulus.Events.Abstractions;
 using Modulus.Outbox.Abstractions;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 
 /// <summary>
 /// Base DbContext for all Modulus modules.
@@ -274,9 +276,19 @@ public abstract class ModuleDbContext(
         }
     }
 
+    /// <summary>
+    /// Registers the step that protects the model once it is complete. An override must call the base method.
+    /// </summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        base.ConfigureConventions(configurationBuilder);
+        configurationBuilder.Conventions.Add(_ => new IsolationConvention(this));
+    }
+
     protected override void OnModelCreating(ModelBuilder mb)
     {
         base.OnModelCreating(mb);
+        _modelBuilder = mb;
 
         // Feature packages (Inbox, …) contribute entity mappings through this
         // seam — before prefixing so their tables get the module prefix.
@@ -291,6 +303,25 @@ public abstract class ModuleDbContext(
         ApplyTablePrefix(mb);
         ApplyQueryFilters(mb);
         ApplyPersonalDataEncryption(mb);
+    }
+
+    private ModelBuilder? _modelBuilder;
+
+    // The query filters this context has set, to tell them from a filter a module set afterwards.
+    private readonly Dictionary<Type, LambdaExpression> _appliedFilters = [];
+
+    // A module configures its entities after base.OnModelCreating: a HasQueryFilter there replaces the tenant and
+    // soft-delete filter, and an entity first mapped there never received one. Both are put right when the model is done.
+    private sealed class IsolationConvention(ModuleDbContext context) : IModelFinalizingConvention
+    {
+        public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> conventionContext)
+        {
+            if (context._modelBuilder is not { } mb)
+                return;
+
+            ConfigureConcurrencyTokens(mb);
+            context.ApplyQueryFilters(mb);
+        }
     }
 
     /// <summary>
@@ -393,7 +424,7 @@ public abstract class ModuleDbContext(
     }
 
     /// <summary>
-    /// Registers global query filters. EF Core allows only ONE query filter per
+    /// Registers global query filters. EF Core allows only ONE anonymous query filter per
     /// entity, so the applicable layers — soft-delete
     /// (<see cref="ISoftDelete"/>), tenant isolation (<see cref="IHasTenantId"/>),
     /// and organizational scope (<see cref="IHasOrgUnit"/>) — are AND-combined into a
@@ -478,8 +509,29 @@ public abstract class ModuleDbContext(
                 DataScope.IsUnrestricted
                 || DataScope.OrgUnitIds.Contains(EF.Property<Guid>(e, nameof(IHasOrgUnit.OrgUnitId))));
 
-        if (filter is not null)
-            mb.Entity<T>().HasQueryFilter(filter);
+        if (filter is null)
+            return;
+
+        var entity = mb.Entity<T>().Metadata;
+        var declared = entity.GetDeclaredQueryFilters();
+
+        // Named filters cannot be mixed with an anonymous one, so the isolation filter is named beside them.
+        if (declared.Any(f => f.Key is not null))
+        {
+            entity.SetQueryFilter("Modulus", filter);
+            return;
+        }
+
+        // The module's own filter narrows the isolation filter; it never replaces it.
+        if (declared.SingleOrDefault()?.Expression is Expression<Func<T, bool>> current)
+        {
+            if (_appliedFilters.TryGetValue(typeof(T), out var applied) && ReferenceEquals(applied, current))
+                return;
+            filter = Combine(current, filter);
+        }
+
+        _appliedFilters[typeof(T)] = filter;
+        mb.Entity<T>().HasQueryFilter(filter);
     }
 
     /// <summary>

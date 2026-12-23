@@ -141,6 +141,11 @@ modelBuilder.Entity<Product>().HasQueryFilter(p =>
     !p.IsDeleted && (currentTenant.IsHost || p.TenantId == currentTenant.TenantId));
 ```
 
+A module adds its own configuration after `base.OnModelCreating`. A `HasQueryFilter` there, named or not, is combined with
+this filter, so it can only narrow what a company sees. To read across companies, use the host context, or
+`IgnoreQueryFilters()` inside `CrossTenantSql.Allow(reason)`. If you override `ConfigureConventions`, call the base method:
+it is what restores the filter after your configuration.
+
 Fail-closed rule: multi-tenancy on but **no tenant resolved** → filters match
 **nothing** (never all rows). Seeing all tenants requires the deliberate
 `Change(null)` host scope.

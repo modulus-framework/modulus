@@ -23,6 +23,10 @@ public abstract class ModuleDbContext : DbContext
         // 5. Apply PII encryption
     }
 
+    // Once the whole model is configured, re-applies the soft-delete, tenant and organization filters, so
+    // a module's own HasQueryFilter narrows them instead of replacing them. An override must call base.
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder);
+
     public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
         // 1. Enqueue integration events to outbox

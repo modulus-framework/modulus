@@ -101,6 +101,8 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 }
 ```
 
+Call `base.OnModelCreating` (and `base.ConfigureConventions`, if you override it). A `HasQueryFilter` of your own is combined with the tenant, soft-delete and organization filters, so it can narrow what is visible and never widen it. An entity without a `DbSet` that you map after the base call is still filtered, but its table does not get the module prefix.
+
 ### Attributes
 
 ```csharp

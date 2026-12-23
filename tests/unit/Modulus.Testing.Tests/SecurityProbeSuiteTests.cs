@@ -248,6 +248,11 @@ public sealed class SecurityProbeSuiteTests
 
         public DbSet<LeakyInvoice> LeakyInvoices => Set<LeakyInvoice>();
 
+        // Deliberately skips the base call, which would restore the filter removed below: the helper needs a real leak.
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+        }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

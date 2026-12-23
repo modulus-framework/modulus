@@ -6481,3 +6481,27 @@ Iceberg Kafka Connect sink commits the table.
     pull limit and the disk space left no room for the Doris image (several gigabytes) in this environment. The runbooks say which steps need checking against the
     release you deploy.
   - Still open: the `analytics-admin` feature in `modulus-ui` (Phase 5, a separate repository, blocked on push access).
+
+---
+
+## Framework review 2026-12-23: status
+
+A second review pass, after release 3.5.0.
+
+**Fixed**
+
+- [x] Tenant and soft-delete filters could be replaced by a module's own `HasQueryFilter`, and were missing on late-mapped
+  entities (`ModuleDbContext`; tests `ModuleFilterIsolationTests`). **Not yet released:** published packages up to 3.5.0
+  have this.
+- [x] `UseModulusMetrics` / `UseModulusTracing` did not subscribe to several packages' meters and sources (`TelemetryNamesTests`).
+- [x] The parked-message alert rules missed the first parked message of a series.
+- [x] Messaging outbox: parked rows had no replay, partition order depended on each replica's clock, and the Npgsql schema
+  script ran at every start.
+
+**Open**
+
+- [ ] `TenantSessionInterceptor` caches the session it wrote. A rollback to a savepoint, or a transaction disposed without a
+  rollback call, can leave the cache ahead of the database. It matters for `OpenTenantConnectionAsync` (Dapper), which has no
+  EF filter. Found by reading the code; not reproduced.
+- [ ] Not reviewed yet: authorization, MongoDB and per-tenant database setup, the token server apart from the agent paths,
+  BFF, webhooks, analytics, the AI connector and the CLI templates.

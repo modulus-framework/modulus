@@ -1,1 +1,2 @@
 #nullable enable
+override Modulus.EntityFrameworkCore.ModuleDbContext.ConfigureConventions(Microsoft.EntityFrameworkCore.ModelConfigurationBuilder! configurationBuilder) -> void
