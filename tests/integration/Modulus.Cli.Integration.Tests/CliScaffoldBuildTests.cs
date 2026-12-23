@@ -22,7 +22,7 @@ namespace Modulus.Cli.Integration.Tests;
 [Trait("Category", "Integration")]
 public sealed class CliScaffoldBuildTests
 {
-    private static readonly TimeSpan ProcessTimeout = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ProcessTimeout = TimeSpan.FromMinutes(30);
 
     [Fact]
     public async Task ModulusApp_ScaffoldedSolution_BuildsSuccessfully()

@@ -36,8 +36,12 @@ jobs:
         run: dotnet build modulus.slnx --no-restore --configuration Release -p:Version=${GITHUB_REF_NAME#v}
       - name: Test (unit)
         run: dotnet test modulus.slnx --no-build --configuration Release --filter "Category=Unit" --verbosity minimal
+      # The CLI tests pack the whole solution, which rebuilds the bin folders the other tests run from and starves
+      # them (and itself) of CPU, so they run on their own afterwards.
       - name: Test (integration)
-        run: dotnet test modulus.slnx --no-build --configuration Release --filter "Category=Integration" --verbosity minimal
+        run: dotnet test modulus.slnx --no-build --configuration Release --filter "Category=Integration&FullyQualifiedName!~Modulus.Cli.Integration" --verbosity minimal
+      - name: Test (CLI integration)
+        run: dotnet test tests/integration/Modulus.Cli.Integration.Tests --no-build --configuration Release --verbosity minimal
       # Not --no-build: the CLI integration tests above pack the solution for net10.0 only, which re-restores every project
       # and leaves project.assets.json without net11.0. Pack restores and builds again, with the release version.
       - name: Pack

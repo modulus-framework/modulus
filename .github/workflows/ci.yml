@@ -98,8 +98,13 @@ jobs:
       # needed. Runs on every push/PR (unlike release.yml, where integration
       # tests only ran on a tag push — the first time broker/database
       # behaviour was exercised was during a release).
+      # The CLI tests pack the whole solution, which rebuilds the bin folders the other tests run from and starves
+      # them (and itself) of CPU, so they run on their own afterwards.
       - name: Test (integration)
-        run: dotnet test modulus.slnx --no-build --configuration Release --filter "Category=Integration" --verbosity normal --logger trx --results-directory artifacts/test-results
+        run: dotnet test modulus.slnx --no-build --configuration Release --filter "Category=Integration&FullyQualifiedName!~Modulus.Cli.Integration" --verbosity normal --logger trx --results-directory artifacts/test-results
+      - name: Test (CLI integration)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/integration/Modulus.Cli.Integration.Tests --no-build --configuration Release --verbosity normal --logger trx --results-directory artifacts/test-results
       - name: Report failed tests
         if: failure()
         run: node build/report-test-failures.mjs artifacts/test-results
