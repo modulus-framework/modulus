@@ -19,7 +19,7 @@ public sealed class MongoRepositoryPagingTests : IAsyncLifetime
 {
     private static readonly Guid Tenant = Guid.Parse("c0000000-0000-0000-0000-00000000000c");
 
-    private readonly MongoDbContainer _container = new MongoDbBuilder("mongo:7").Build();
+    private readonly MongoDbContainer _container = new MongoDbBuilder("mongo:7").WithUsername(string.Empty).WithPassword(string.Empty).Build();
     private readonly ICurrentTenant _tenant = Substitute.For<ICurrentTenant>();
     private TicketRepository _repository = null!;
     private IMongoCollection<TicketDocument> _collection = null!;

@@ -20,7 +20,7 @@ public sealed class MongoOutboxProcessorTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _container = new MongoDbBuilder("mongo:7.0").Build();
+        _container = new MongoDbBuilder("mongo:7.0").WithUsername(string.Empty).WithPassword(string.Empty).Build();
         await _container.StartAsync();
         _collection = new MongoClient(_container.GetConnectionString())
             .GetDatabase("outbox_tests")

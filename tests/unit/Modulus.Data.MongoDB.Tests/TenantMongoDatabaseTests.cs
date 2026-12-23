@@ -91,7 +91,7 @@ public sealed class TenantMongoDatabaseIntegrationTests : IAsyncLifetime
     private static readonly Guid TenantA = Guid.Parse("a0000000-0000-0000-0000-00000000000a");
     private static readonly Guid TenantB = Guid.Parse("b0000000-0000-0000-0000-00000000000b");
 
-    private readonly MongoDbContainer _container = new MongoDbBuilder("mongo:7").Build();
+    private readonly MongoDbContainer _container = new MongoDbBuilder("mongo:7").WithUsername(string.Empty).WithPassword(string.Empty).Build();
     private readonly ICurrentTenant _tenant = Substitute.For<ICurrentTenant>();
     private ServiceProvider _sp = null!;
 

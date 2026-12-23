@@ -20,7 +20,7 @@ public sealed class MongoInboxPurgeTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _container = new MongoDbBuilder("mongo:7.0").Build();
+        _container = new MongoDbBuilder("mongo:7.0").WithUsername(string.Empty).WithPassword(string.Empty).Build();
         await _container.StartAsync();
         var client = new MongoClient(_container.GetConnectionString());
         _collection = client.GetDatabase("inbox_purge_tests").GetCollection<MongoInboxMessage>("inbox");
