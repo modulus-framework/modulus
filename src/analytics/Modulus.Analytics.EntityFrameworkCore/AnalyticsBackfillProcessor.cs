@@ -307,7 +307,8 @@ internal sealed class AnalyticsBackfillProcessor(
         }
     }
 
-    private async Task FailAsync(Guid runId, string error)
+    // lineageError replaces the text sent outside the application when the error comes from a source or a database, which may name data.
+    private async Task FailAsync(Guid runId, string error, string? lineageError = null)
     {
         db.ChangeTracker.Clear();
         var now = Now();
@@ -335,7 +336,7 @@ internal sealed class AnalyticsBackfillProcessor(
             .FirstOrDefaultAsync().ConfigureAwait(false);
         if (failed is { Kind: AnalyticsRunKind.Backfill })
         {
-            await lineage.EmitAsync(new AnalyticsRunLineage(runId, AnalyticsLineageState.Fail, failed.Dataset, failed.SchemaVersion, now, message), CancellationToken.None).ConfigureAwait(false);
+            await lineage.EmitAsync(new AnalyticsRunLineage(runId, AnalyticsLineageState.Fail, failed.Dataset, failed.SchemaVersion, now, lineageError ?? message), CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -345,7 +346,10 @@ internal sealed class AnalyticsBackfillProcessor(
         var attempts = await db.AnalyticsBackfillRuns.AsNoTracking().Where(r => r.Id == runId).Select(r => r.AttemptCount).SingleAsync().ConfigureAwait(false) + 1;
         if (attempts >= Math.Max(1, settings.MaxAttempts))
         {
-            await FailAsync(runId, $"Gave up after {attempts} failed cycles: {exception.Message}").ConfigureAwait(false);
+            await FailAsync(
+                runId,
+                $"Gave up after {attempts} failed cycles: {exception.Message}",
+                $"Gave up after {attempts} failed cycles: {exception.GetType().Name}.").ConfigureAwait(false);
             return;
         }
 

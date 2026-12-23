@@ -39,7 +39,7 @@ then a message, then a consumer or saga, then an endpoint, then the bus.
 | `SingleActiveConsumer` | false | RabbitMQ only: one active consumer across hosts. |
 | `RequireTenant` | false | A message with no company is parked with `no-tenant`. |
 | `MaxDeliveryCount` | 20 | A delivery past this count is parked with `delivery-limit` without running the consumer (D3). Must be at least 1. |
-| `EncryptPayload` | false | Seals the message body with AES-256-GCM (FR-22). |
+| `EncryptPayload` | false | Seals the message body with AES-256-GCM (FR-22). It applies where the message is sent from, and does not refuse plaintext on receipt: mark the type `[EncryptedMessage]` for that. |
 | `BatchSize` / `BatchWindow` | | For batch consumers. |
 
 ### `KillSwitchOptions`

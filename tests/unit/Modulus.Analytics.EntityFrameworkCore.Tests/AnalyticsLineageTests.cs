@@ -55,4 +55,24 @@ public sealed partial class AnalyticsBackfillTests
         lineage.Events.Should().ContainSingle().Which.Should().Match<AnalyticsRunLineage>(e =>
             e.State == AnalyticsLineageState.Fail && e.Dataset == "orders" && e.Version == 1 && e.Error!.Contains("unknown or inactive"));
     }
+
+    [Fact]
+    public async Task A_run_that_gives_up_reports_the_kind_of_error_to_lineage_but_not_its_text()
+    {
+        var lineage = new RecordingLineage();
+        var source = new ScriptedSource(_tenantA, pages: 4, perPage: 2) { FailOnCall = 1, FailTimes = 100 };
+        Build(extra: s => s.AddSingleton<IAnalyticsSource>(source).AddSingleton<IAnalyticsLineageEmitter>(lineage), entitySource: false);
+        await Start([_tenantA]);
+
+        for (var i = 0; i < 3; i++)
+        {
+            await Cycle();
+            _clock.Advance(TimeSpan.FromMinutes(1));
+            source.FailOnCall = source.Calls + 1;
+        }
+
+        var error = lineage.Events.Should().ContainSingle(e => e.State == AnalyticsLineageState.Fail).Which.Error;
+        error.Should().Contain("TimeoutException").And.NotContain("source timed out");
+        (await Runs()).Single().LastError.Should().Contain("source timed out", "operators still see it in the run");
+    }
 }

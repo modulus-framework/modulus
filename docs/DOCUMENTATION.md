@@ -6530,6 +6530,9 @@ A second review pass, after release 3.5.0.
   - A lifecycle operation was read before its lock was taken, so a second node could run a finished one again.
   - Cancelling an analytics backfill while a page was being read was undone: the run became `Completed` (and started
     the Airflow pipeline) or `Failed`.
+  - The Kafka consumer committed past an event whose dead-letter write had failed, losing it (`DeadLetterTests`).
+  - A backfill that gave up sent the source's exception message to the lineage server. It now sends the exception
+    type; the message stays on the run.
   - Analytics and messaging HTTP clients dropped a sub-path from their base address (`https://host/airflow`).
 
 **Open (decisions, not changed)**
@@ -6547,7 +6550,6 @@ A second review pass, after release 3.5.0.
 - [ ] A SCIM client can change the email of any account of its company, administrators included. Trust it as much as the
   identity provider.
 - [ ] Two sign-ins at the same moment can both pass the concurrent-session limit.
-- [ ] A failed backfill sends its exception message to OpenLineage. A source's message could name data.
 
 **Review coverage** (selected paths, not every line)
 
@@ -6564,5 +6566,7 @@ A second review pass, after release 3.5.0.
 - Media, file storage wrappers, realtime delivery, HTTP idempotency, query caching.
 - Sign-in: LDAP, SAML, federated exchange, passkeys, sessions.
 - Search, notifications, tenant data lifecycle, the gRPC and GraphQL libraries, and the tenant hand-over of
-  `Modulus.Messaging`. Not the rest of the two messaging stacks.
+  `Modulus.Messaging`.
+- Messaging: the bus's receive and retry path, the error-replay endpoints, wire type resolution, and the RabbitMQ and
+  Kafka publishers and consumers. Not the transports' internals, the sagas, or the two outbox/inbox implementations.
 - CLI templates: insecure settings, and the permission on generated HTTP, gRPC and GraphQL operations.

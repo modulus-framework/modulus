@@ -62,11 +62,11 @@ public sealed class GrpcClientTests
         var started = DateTime.UtcNow;
         var call = () => provider.GetRequiredService<Probe.ProbeClient>().SlowAsync(new EchoRequest()).ResponseAsync;
 
-        // Either the client's deadline timer or the server's cancellation response can win the race
-        // under load; both mean the default deadline ended the call.
+        // Under load the client's deadline timer, the server's cancellation or the transport's stream reset (Internal) can
+        // win the race. The elapsed time shows it was the deadline: the handler would take 10 s, and an unrelated fault is immediate.
         (await call.Should().ThrowAsync<RpcException>()).Which.StatusCode
-            .Should().BeOneOf(StatusCode.DeadlineExceeded, StatusCode.Cancelled);
-        (DateTime.UtcNow - started).Should().BeLessThan(TimeSpan.FromSeconds(5));
+            .Should().BeOneOf(StatusCode.DeadlineExceeded, StatusCode.Cancelled, StatusCode.Internal);
+        (DateTime.UtcNow - started).Should().BeGreaterThan(TimeSpan.FromMilliseconds(150)).And.BeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Fact]

@@ -131,8 +131,7 @@ internal sealed class KafkaEventConsumer : BackgroundService
                     _logger.LogError(
                         "Failed to deserialise Kafka envelope from {Topic}[{Partition}]@{Offset}; routing to DLQ",
                         result.Topic, result.Partition.Value, result.Offset.Value);
-                    await DeadLetterAsync(result.Topic, result, result.Message.Value, "deserialization-failed", ct);
-                    consumer.Commit(result);
+                    await ParkAsync(consumer, result, "deserialization-failed", ct);
                     continue;
                 }
 
@@ -157,8 +156,7 @@ internal sealed class KafkaEventConsumer : BackgroundService
                     _logger.LogError(ex,
                         "Rejected tenant context from {Topic}[{Partition}]@{Offset}; routing to DLQ",
                         result.Topic, result.Partition.Value, result.Offset.Value);
-                    await DeadLetterAsync(result.Topic, result, result.Message.Value, "tenant-rejected", ct);
-                    consumer.Commit(result);
+                    await ParkAsync(consumer, result, "tenant-rejected", ct);
                     continue;
                 }
 
@@ -173,7 +171,8 @@ internal sealed class KafkaEventConsumer : BackgroundService
                     _logger.LogWarning(
                         "No handler for routing key '{RoutingKey}' from topic '{Topic}' [{Partition}]@{Offset}; routing to DLQ",
                         envelope.RoutingKey, result.Topic, result.Partition.Value, result.Offset.Value);
-                    await DeadLetterAsync(result.Topic, result, result.Message.Value, "unhandled-routing-key", ct);
+                    await ParkAsync(consumer, result, "unhandled-routing-key", ct);
+                    continue;
                 }
 
                 failureAttempts.Remove(
@@ -205,6 +204,22 @@ internal sealed class KafkaEventConsumer : BackgroundService
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Dead-letters a message that redelivery cannot fix and commits past it. When the dead-letter write fails the message
+    /// is kept: seek back, so a later commit cannot silently skip it.
+    /// </summary>
+    private async Task ParkAsync(IConsumer<string, string> consumer, ConsumeResult<string, string> result, string reason, CancellationToken ct)
+    {
+        if (await DeadLetterAsync(result.Topic, result, result.Message.Value, reason, ct))
+        {
+            consumer.Commit(result);
+            return;
+        }
+
+        consumer.Seek(new TopicPartitionOffset(result.TopicPartition, result.Offset));
+        await Task.Delay(Math.Min(1000, _opts.RedeliveryMaxBackoffMs), ct);
     }
 
     /// <summary>
