@@ -311,7 +311,7 @@ public class ModulusTokenController(
             result.TenantId,
             result.Roles,
             result.SecurityStamp,
-            ["pin"],
+            [TokenPrincipalFactory.PinMethod],
             Now);
 
         // No refresh token: offline_access is never granted, and the operator signs in again when the token ends.

@@ -272,11 +272,12 @@ public sealed class TenantDataIsolationTests : IAsyncLifetime
             lease.Connection.State.Should().Be(System.Data.ConnectionState.Open);
             await using (var again = await db.OpenTenantConnectionAsync())
             {
-                // Already carries B: not written twice.
+                // Written again: a rollback of a transaction EF never saw may have reverted the first write.
             }
         }
 
-        _session.Written.Should().Equal(new TenantSession(TenantA, false), new TenantSession(TenantB, false));
+        _session.Written.Should().Equal(
+            new TenantSession(TenantA, false), new TenantSession(TenantB, false), new TenantSession(TenantB, false));
         db.Database.GetDbConnection().State.Should().Be(System.Data.ConnectionState.Open, "EF's own open is kept");
         await db.Database.CloseConnectionAsync();
         db.Database.GetDbConnection().State.Should().Be(System.Data.ConnectionState.Closed);

@@ -109,6 +109,79 @@ public sealed class PostgreSqlRowLevelSecurityTests : IAsyncLifetime
         using (_tenant.Host())
             (await db.Products.CountAsync()).Should().Be(2);
     }
+
+    // set_config is transactional: whatever rolls a transaction back also reverts the tenant written inside it.
+    [Fact]
+    public async Task A_lease_after_a_transaction_disposed_without_rollback_is_in_the_ambient_tenant()
+    {
+        await using var db = AppContext();
+        _tenant.Set(SwitchableTenant.A);
+        await db.Database.OpenConnectionAsync();
+        (await db.Products.Select(p => p.Name).ToListAsync()).Should().Equal("a");
+
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            _tenant.Set(SwitchableTenant.B);
+            (await db.Products.Select(p => p.Name).ToListAsync()).Should().Equal("b");
+        });
+
+        (await LeasedNamesAsync(db)).Should().Equal("b");
+    }
+
+    [Fact]
+    public async Task A_lease_after_a_rollback_to_a_savepoint_is_in_the_ambient_tenant()
+    {
+        await using var db = AppContext();
+        _tenant.Set(SwitchableTenant.A);
+        await db.Database.OpenConnectionAsync();
+        (await db.Products.Select(p => p.Name).ToListAsync()).Should().Equal("a");
+
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await transaction.CreateSavepointAsync("before_switch");
+            _tenant.Set(SwitchableTenant.B);
+            (await db.Products.Select(p => p.Name).ToListAsync()).Should().Equal("b");
+            await transaction.RollbackToSavepointAsync("before_switch");
+
+            (await LeasedNamesAsync(db)).Should().Equal("b");
+        });
+    }
+
+    // EF never hears of a transaction begun on the leased connection itself.
+    [Fact]
+    public async Task A_lease_after_a_rollback_EF_never_saw_is_in_the_ambient_tenant()
+    {
+        await using var db = AppContext();
+        _tenant.Set(SwitchableTenant.A);
+        await db.Database.OpenConnectionAsync();
+        (await db.Products.Select(p => p.Name).ToListAsync()).Should().Equal("a");
+
+        await using (var transaction = await db.Database.GetDbConnection().BeginTransactionAsync())
+        {
+            _tenant.Set(SwitchableTenant.B);
+            (await LeasedNamesAsync(db)).Should().Equal("b");
+            await transaction.RollbackAsync();
+        }
+
+        (await LeasedNamesAsync(db)).Should().Equal("b");
+    }
+
+    // Reads with no EF filter in front, as Dapper would.
+    private async Task<List<string>> LeasedNamesAsync(TestDbContext db)
+    {
+        var table = db.Model.FindEntityType(typeof(TestProduct))!.GetTableName();
+        await using var lease = await db.OpenTenantConnectionAsync();
+        await using var command = lease.Connection.CreateCommand();
+        command.Transaction = lease.Transaction;
+        command.CommandText = $"SELECT name FROM \"{table}\" ORDER BY name";
+        await using var reader = await command.ExecuteReaderAsync();
+        var names = new List<string>();
+        while (await reader.ReadAsync())
+            names.Add(reader.GetString(0));
+        return names;
+    }
 }
 
 [Trait("Category", "Integration")]

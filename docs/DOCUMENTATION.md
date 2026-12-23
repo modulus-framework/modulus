@@ -6497,11 +6497,36 @@ A second review pass, after release 3.5.0.
 - [x] The parked-message alert rules missed the first parked message of a series.
 - [x] Messaging outbox: parked rows had no replay, partition order depended on each replica's clock, and the Npgsql schema
   script ran at every start.
+- [x] `TenantSessionInterceptor` remembered a session written inside a transaction, so after a dispose without rollback
+  or a rollback to a savepoint `OpenTenantConnectionAsync` could hand out a PostgreSQL connection still set to another
+  company (reproduced against PostgreSQL 16). Such writes are no longer remembered, and a lease always writes the
+  session (`PostgreSqlRowLevelSecurityTests`). **Not yet released:** published packages up to 3.5.0 have this.
+  Remaining limit: EF commands cannot see a transaction begun on the raw connection; begin it through EF Core.
 
-**Open**
+- [x] Shop-floor PIN tokens (floor roles only) could approve a device or be exchanged, giving a token with all the person's
+  roles, and could manage the account. Refused like agent tokens (`ShopFloorTokenHttpTests`). **Not yet released.**
+- [x] BR-011: an administrator could widen their own access through delegations, assignments, placements, positions or role
+  inclusions (`Nobody_widens_their_own_access_through_an_indirect_path`). **Not yet released.**
+- [x] Database per tenant: a reused connection kept another company's database when the next company was on the shared store.
+  **Not yet released.**
+- [x] MongoDB: pipeline updates could remove the tenant field, and an upsert with no tenant inserted an unowned document.
+  **Not yet released.**
 
-- [ ] `TenantSessionInterceptor` caches the session it wrote. A rollback to a savepoint, or a transaction disposed without a
-  rollback call, can leave the cache ahead of the database. It matters for `OpenTenantConnectionAsync` (Dapper), which has no
-  EF filter. Found by reading the code; not reproduced.
-- [ ] Not reviewed yet: authorization, MongoDB and per-tenant database setup, the token server apart from the agent paths,
-  BFF, webhooks, analytics, the AI connector and the CLI templates.
+**Open (decisions, not changed)**
+
+- [ ] A delegation to a third party is capped by the delegator's permissions, not by the authority of the administrator
+  who creates it.
+- [ ] Removing a deny grant, or disabling a segregation-of-duties rule, needs only `authorization:manage`.
+- [ ] `analytics:manage` covers every company. It is for platform operators; do not grant it to a company role.
+
+**Review coverage** (selected paths, not every line)
+
+- Authorization: the management endpoints only. Not the stores, resolver, workflow, scopes, resource and field
+  authorizers or SCIM.
+- MongoDB and per-tenant databases: the tenant collection, filter, repository, context and connection interceptor.
+- Token server: the token and authorize controllers, principal factory and limited-token checks.
+- BFF: proxy, edge middleware, session endpoints and composer. Not the session service or token stores.
+- Webhooks: tenant scoping of the management queries and fan-out only.
+- Analytics: management endpoint access rules only.
+- AI connector: envelope, API key and user authentication only.
+- CLI templates: a search for insecure settings only.

@@ -532,15 +532,15 @@ public static partial class AuthorizationManagementExtensions
             Results.Ok(await store.ListAsync(userId, ct)));
 
         group.MapPost("/assignments", (
-            AssignmentWriteRequest request, EfAssignmentStore store, IScopeMapRegistry scopeMaps,
+            AssignmentWriteRequest request, ClaimsPrincipal caller, EfAssignmentStore store, IScopeMapRegistry scopeMaps,
             [FromServices] IUserRoleDirectory? roleDirectory,
             IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
             ICurrentUser currentUser, CancellationToken ct) =>
-            AssignAsync(request, store, scopeMaps, roleDirectory, auditWriter, observers, currentUser, ct));
+            AssignAsync(request, caller, store, scopeMaps, roleDirectory, auditWriter, observers, currentUser, ct));
 
         // The same assignment, naming the value by its business code (a warehouse code) instead of its id.
         group.MapPost("/assignments/by-code", async (
-            AssignmentByCodeRequest request, EfAssignmentStore store, IScopeMapRegistry scopeMaps,
+            AssignmentByCodeRequest request, ClaimsPrincipal caller, EfAssignmentStore store, IScopeMapRegistry scopeMaps,
             [FromServices] IUserRoleDirectory? roleDirectory, [FromServices] IDimensionValueRegistry? dimensions,
             IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
             ICurrentUser currentUser, CancellationToken ct) =>
@@ -564,7 +564,7 @@ public static partial class AuthorizationManagementExtensions
                 return Results.Problem(detail: "No value with that code is registered for this assignment type.", statusCode: StatusCodes.Status404NotFound);
 
             return await AssignAsync(new AssignmentWriteRequest(request.UserId, request.AssignmentType, id, request.ValidFrom, request.ValidUntil),
-                store, scopeMaps, roleDirectory, auditWriter, observers, currentUser, ct);
+                caller, store, scopeMaps, roleDirectory, auditWriter, observers, currentUser, ct);
         });
 
         // Typed dimension values (warehouses, regions) per company: list, and register a code once (registering again returns it).
@@ -663,7 +663,7 @@ public static partial class AuthorizationManagementExtensions
     }
 
     private static async Task<IResult> AssignAsync(
-        AssignmentWriteRequest request, EfAssignmentStore store, IScopeMapRegistry scopeMaps, IUserRoleDirectory? roleDirectory,
+        AssignmentWriteRequest request, ClaimsPrincipal caller, EfAssignmentStore store, IScopeMapRegistry scopeMaps, IUserRoleDirectory? roleDirectory,
         IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers, ICurrentUser currentUser, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.AssignmentType))
@@ -672,6 +672,9 @@ public static partial class AuthorizationManagementExtensions
             return unknownType;
         if (request is { ValidFrom: { } from, ValidUntil: { } until } && until <= from)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["validUntil"] = ["An assignment must end after it begins."] });
+        if (GrantGuards.IsCaller(caller, request.UserId))
+            return await RefuseAsync(auditWriter, currentUser, "Assignment", $"user:{request.UserId}",
+                "self-grant", "You cannot assign records to yourself.", ct);
         if (roleDirectory is not null && await roleDirectory.GetRolesAsync(request.UserId, ct) is null)
             return Results.Problem(detail: "The user is unknown.", statusCode: StatusCodes.Status404NotFound);
 
@@ -813,6 +816,9 @@ public static partial class AuthorizationManagementExtensions
             if (!(await authorization.AuthorizeAsync(caller, GrantAnyPermission)).Succeeded)
                 return await RefuseAsync(auditWriter, currentUser, "RoleInclusion", target,
                     "needs-grant-any", "Including a role hands its authority to every holder; that needs authorization:grant-any.", ct);
+            if (GrantGuards.TargetsCaller(caller, GrantHolderType.Role, request.Role.Trim()))
+                return await RefuseAsync(auditWriter, currentUser, "RoleInclusion", target,
+                    "self-grant", "You cannot add authority to a role you hold.", ct);
 
             bool added;
             try
@@ -959,13 +965,18 @@ public static partial class AuthorizationManagementExtensions
         group.MapPut("/positions/{id:guid}", async (
             Guid id, PositionUpdateRequest request, ClaimsPrincipal caller, EfPositionStore store, IAuthorizationService authorization,
             IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
-            ICurrentUser currentUser, CancellationToken ct) =>
+            ICurrentUser currentUser, TimeProvider clock, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["A position needs a name."] });
             if (!(await authorization.AuthorizeAsync(caller, GrantAnyPermission)).Succeeded)
                 return await RefuseAsync(auditWriter, currentUser, "Position", id.ToString("N"),
                     "needs-grant-any", "A position grants roles to its holders; that needs authorization:grant-any.", ct);
+
+            if (GrantGuards.UserIdOf(caller) is { } me
+                && (await store.HoldingsAsync(id, me, ct)).Any(h => h.ValidUntil is null || h.ValidUntil > clock.GetUtcNow()))
+                return await RefuseAsync(auditWriter, currentUser, "Position", id.ToString("N"),
+                    "self-grant", "You cannot change a position you hold.", ct);
 
             var updated = await store.UpdateAsync(id, request.Name, request.OrgUnitId, request.Roles ?? [], request.IsActive, ct);
             if (updated is null)
@@ -1002,6 +1013,9 @@ public static partial class AuthorizationManagementExtensions
             if (!(await authorization.AuthorizeAsync(caller, GrantAnyPermission)).Succeeded)
                 return await RefuseAsync(auditWriter, currentUser, "Position", id.ToString("N"),
                     "needs-grant-any", "Putting someone in a position grants its roles; that needs authorization:grant-any.", ct);
+            if (GrantGuards.IsCaller(caller, request.UserId))
+                return await RefuseAsync(auditWriter, currentUser, "Position", id.ToString("N"),
+                    "self-grant", "You cannot put yourself in a position.", ct);
 
             EfPositionStore.Holding? holding;
             try
@@ -1311,13 +1325,16 @@ public static partial class AuthorizationManagementExtensions
             Results.Ok(store.GetPlacements(userId)));
 
         group.MapPost("/org/placements", async (
-            PlacementWriteRequest request,
+            PlacementWriteRequest request, ClaimsPrincipal caller,
             EfOrgPlacementStore store, IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
             ICurrentUser currentUser, CancellationToken ct) =>
         {
             var modeToken = request.Mode ?? nameof(OrgScopeMode.UnitAndDescendants);
             if (!Enum.TryParse<OrgScopeMode>(modeToken, ignoreCase: true, out var mode))
                 return InvalidEnum("mode", modeToken, typeof(OrgScopeMode));
+            if (GrantGuards.IsCaller(caller, request.UserId))
+                return await RefuseAsync(auditWriter, currentUser, "OrgPlacement", $"user:{request.UserId}",
+                    "self-grant", "You cannot place yourself in the organization.", ct);
 
             await store.PlaceAsync(request.UserId, request.OrgUnitId, mode, ct);
 
@@ -1426,7 +1443,7 @@ public static partial class AuthorizationManagementExtensions
             Results.Ok(store.All()));
 
         group.MapPost("/delegations", async (
-            DelegationWriteRequest request,
+            DelegationWriteRequest request, ClaimsPrincipal caller,
             EfDelegationStore store, IPermissionRegistry registry, PermissionResolver resolver,
             [FromServices] IUserRoleDirectory? roleDirectory, IOptions<AuthorizationManagementOptions> limits, TimeProvider clock,
             IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
@@ -1449,6 +1466,11 @@ public static partial class AuthorizationManagementExtensions
                 {
                     ["notAfter"] = ["A delegation window must end after it begins."],
                 });
+
+            // BR-011: lending someone else's authority to yourself would get round "grant only what you hold".
+            if (GrantGuards.IsCaller(caller, request.ToUserId))
+                return await RefuseAsync(auditWriter, currentUser, "Delegation", $"user:{request.ToUserId}",
+                    "self-grant", "You cannot delegate permissions to yourself.", ct);
 
             var options = limits.Value;
             if (request.NotAfter - request.NotBefore > options.MaxDelegationDuration)

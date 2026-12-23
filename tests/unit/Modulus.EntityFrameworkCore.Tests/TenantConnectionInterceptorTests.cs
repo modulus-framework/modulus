@@ -79,6 +79,27 @@ public sealed class TenantConnectionInterceptorTests
         connection.ConnectionString.Should().Be(Normalize("Data Source=tenant-a;Mode=Memory;Cache=Shared"));
     }
 
+    [Fact]
+    public async Task A_shared_store_open_after_another_tenants_database_restores_the_host_connection_string()
+    {
+        var tenant = new FakeTenant();
+        var resolver = new FakeResolver(new Dictionary<Guid, string>
+        {
+            [TenantA] = "Data Source=tenant-a;Mode=Memory;Cache=Shared",
+        });
+        var interceptor = new TenantConnectionInterceptor(resolver, tenant, Route);
+        using var connection = new SqliteConnection(HostConnection);
+
+        tenant.Set(TenantA);
+        await interceptor.ConnectionOpeningAsync(connection, default!, default, CancellationToken.None);
+
+        // TenantB has no database of its own.
+        tenant.Set(TenantB);
+        await interceptor.ConnectionOpeningAsync(connection, default!, default, CancellationToken.None);
+
+        connection.ConnectionString.Should().Be(Normalize(HostConnection));
+    }
+
     // Microsoft.Data.Sqlite rewrites a connection string into its own key order; compare in that form.
     private static string Normalize(string connectionString) => new SqliteConnection(connectionString).ConnectionString;
 
@@ -111,7 +132,7 @@ public sealed class TenantConnectionInterceptorTests
     private sealed class FakeResolver(IReadOnlyDictionary<Guid, string> targets) : ITenantDatabaseResolver
     {
         public Task<TenantDatabaseTarget> ResolveAsync(Guid tenantId, string storeKey, string providerKey, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new TenantDatabaseTarget(tenantId, storeKey, providerKey, targets[tenantId], 1));
+            Task.FromResult(new TenantDatabaseTarget(tenantId, storeKey, providerKey, targets.GetValueOrDefault(tenantId), 1));
 
         public bool TryGetCached(Guid tenantId, string storeKey, string providerKey, out TenantDatabaseTarget? target)
         {

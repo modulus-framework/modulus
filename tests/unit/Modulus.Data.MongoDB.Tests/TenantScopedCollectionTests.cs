@@ -130,6 +130,46 @@ public sealed class TenantScopedCollectionTests
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*tenant field 'TenantId'*");
     }
 
+    [Theory]
+    [InlineData("{ $unset: 'TenantId' }")]
+    [InlineData("{ $unset: ['Number', 'TenantId'] }")]
+    [InlineData("{ $project: { Number: 1 } }")]
+    [InlineData("{ $project: { Number: '$_id' } }")]
+    public async Task A_pipeline_update_cannot_drop_the_tenant_field(string stage)
+    {
+        var act = () => _collection.UpdateManyAsync(Builders<Invoice>.Filter.Empty, Pipeline(stage));
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*tenant field 'TenantId'*");
+    }
+
+    [Theory]
+    [InlineData("{ $unset: 'Number' }")]
+    [InlineData("{ $project: { Number: 0 } }")]
+    [InlineData("{ $set: { Number: '9' } }")]
+    public async Task A_pipeline_update_that_keeps_the_tenant_field_passes(string stage)
+    {
+        await _collection.UpdateManyAsync(Builders<Invoice>.Filter.Empty, Pipeline(stage));
+
+        await _inner.Received(1).UpdateManyAsync(
+            Arg.Any<FilterDefinition<Invoice>>(), Arg.Any<UpdateDefinition<Invoice>>(), Arg.Any<UpdateOptions>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Without_a_tenant_an_upsert_is_rejected()
+    {
+        InTenant(null);
+        var update = Builders<Invoice>.Update.Set(i => i.Number, "8");
+
+        var one = () => _collection.UpdateOneAsync(Builders<Invoice>.Filter.Empty, update, new UpdateOptions { IsUpsert = true });
+        var bulk = () => _collection.BulkWriteAsync([new UpdateManyModel<Invoice>(Builders<Invoice>.Filter.Empty, update) { IsUpsert = true }]);
+
+        await one.Should().ThrowAsync<CrossTenantWriteException>();
+        await bulk.Should().ThrowAsync<CrossTenantWriteException>();
+    }
+
+    private static UpdateDefinition<Invoice> Pipeline(string stage)
+        => Builders<Invoice>.Update.Pipeline(new BsonDocumentStagePipelineDefinition<Invoice, Invoice>([BsonDocument.Parse(stage)]));
+
     [Fact]
     public async Task Ordinary_updates_pass_and_the_host_may_move_a_document()
     {

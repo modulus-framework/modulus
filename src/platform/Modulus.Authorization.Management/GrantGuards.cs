@@ -85,6 +85,9 @@ internal static class GrantGuards
             ? UserIdOf(caller) is { } me && Guid.TryParse(holder, out var target) && me == target
             : caller.IsInRole(holder) || caller.HasClaim(c => c.Type is "role" or ClaimTypes.Role && string.Equals(c.Value, holder, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Whether <paramref name="userId"/> is the caller: BR-011 for the changes that widen one account without a grant.</summary>
+    public static bool IsCaller(ClaimsPrincipal caller, Guid userId) => UserIdOf(caller) == userId;
+
     public static IResult Unknown(IEnumerable<string> names)
         => Results.ValidationProblem(new Dictionary<string, string[]>
         {

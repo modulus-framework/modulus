@@ -874,6 +874,50 @@ public sealed class AuthorizationManagementApiTests : IAsyncLifetime
         (await Include(plain, "X", "Y")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Fact]
+    public async Task Nobody_widens_their_own_access_through_an_indirect_path()
+    {
+        var me = _directory.AddUser("Operator");
+        var other = _directory.AddUser("Manager");
+        var store = _app.Services.GetRequiredService<EfPermissionGrantStore>();
+        await store.GrantToUserAsync(other, ["orders:approve"], CancellationToken.None);
+        using var admin = As("authorization:manage,authorization:grant-any");
+        admin.DefaultRequestHeaders.Add("X-Test-UserId", me.ToString());
+        var target = Guid.NewGuid();
+
+        (await admin.PostAsJsonAsync("/authorization/delegations", new
+        {
+            fromUserId = other,
+            toUserId = me,
+            permissions = new[] { "orders:approve" },
+            notBefore = DateTimeOffset.UtcNow,
+            notAfter = DateTimeOffset.UtcNow.AddDays(1),
+        })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await admin.PostAsJsonAsync("/authorization/assignments", new { userId = me, assignmentType = "customer", targetId = target }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await admin.PostAsJsonAsync("/authorization/org/placements", new { userId = me, orgUnitId = target }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var created = await admin.PostAsJsonAsync("/authorization/positions", new { code = "SELF", name = "P", roles = new[] { "Supervisor" } });
+        var position = (await created.Content.ReadFromJsonAsync<PositionView>())!;
+        (await admin.PostAsJsonAsync($"/authorization/positions/{position.Id}/holders", new { userId = me }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Someone else put me in it: I still may not decide what it grants.
+        (await admin.PostAsJsonAsync($"/authorization/positions/{position.Id}/holders", new { userId = other }))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+        using var holder = As("authorization:manage,authorization:grant-any");
+        holder.DefaultRequestHeaders.Add("X-Test-UserId", other.ToString());
+        (await holder.PutAsJsonAsync($"/authorization/positions/{position.Id}",
+            new { name = "P", roles = new[] { "Supervisor", "Manager" }, isActive = true })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var operatorAdmin = _app.GetTestClient();
+        operatorAdmin.DefaultRequestHeaders.Add("X-Test-Authenticated", "yes");
+        operatorAdmin.DefaultRequestHeaders.Add("X-Test-Roles", "Operator");
+        await store.GrantToRoleAsync("Operator", ["authorization:manage", "authorization:grant-any"], CancellationToken.None);
+        (await Include(operatorAdmin, "Operator", "Manager")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     // ── Positions ──
 
     private sealed record PositionView(Guid Id, string Code, string Name, string[] Roles, bool IsActive);

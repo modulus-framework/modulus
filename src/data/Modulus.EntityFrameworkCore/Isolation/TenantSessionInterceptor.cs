@@ -13,12 +13,16 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 /// <para>
 /// The session is written when a connection opens (a pooled physical connection never keeps the previous
 /// tenant), and again before any command when the ambient tenant changed since (a <c>Change(...)</c> scope
-/// inside one open connection) or a rollback may have reverted it (PostgreSQL rolls back <c>set_config</c>).
+/// inside one open connection). A write made inside a transaction is never remembered: PostgreSQL reverts
+/// <c>set_config</c> on a rollback, a rollback to a savepoint or a dispose without commit, and not all of those are
+/// reported, so the next command writes the session again.
 /// </para>
 /// <para>
 /// Only <see cref="ModuleDbContext"/> instances are handled. Connections used outside EF Core
 /// (<c>Database.GetDbConnection()</c> handed to Dapper) carry whatever the last EF command or open wrote, so
-/// get them from <see cref="TenantConnectionExtensions.OpenTenantConnectionAsync"/>, which writes the session first.
+/// get them from <see cref="TenantConnectionExtensions.OpenTenantConnectionAsync"/>, which always writes the session first.
+/// Begin transactions through EF Core (or hand them to <c>UseTransaction</c>): one begun on the raw connection is
+/// invisible here.
 /// </para>
 /// </remarks>
 public abstract class TenantSessionInterceptor : DbConnectionInterceptor, IDbCommandInterceptor, IDbTransactionInterceptor
@@ -39,7 +43,7 @@ public abstract class TenantSessionInterceptor : DbConnectionInterceptor, IDbCom
     {
         _applied.Remove(connection);
         if (Resolve(connection, eventData.Context) is { } session)
-            Apply(connection, transaction: null, session);
+            Apply(connection, transaction: null, session, eventData.Context);
     }
 
     /// <inheritdoc />
@@ -48,7 +52,7 @@ public abstract class TenantSessionInterceptor : DbConnectionInterceptor, IDbCom
     {
         _applied.Remove(connection);
         if (Resolve(connection, eventData.Context) is { } session)
-            await ApplyAsync(connection, transaction: null, session, cancellationToken).ConfigureAwait(false);
+            await ApplyAsync(connection, transaction: null, session, eventData.Context, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -128,27 +132,27 @@ public abstract class TenantSessionInterceptor : DbConnectionInterceptor, IDbCom
     private void Refresh(DbCommand command, CommandEventData eventData)
     {
         if (command.Connection is { } connection && Stale(connection, eventData) is { } session)
-            Apply(connection, command.Transaction, session);
+            Apply(connection, command.Transaction, session, eventData.Context);
     }
 
     private async Task RefreshAsync(DbCommand command, CommandEventData eventData, CancellationToken ct)
     {
         if (command.Connection is { } connection && Stale(connection, eventData) is { } session)
-            await ApplyAsync(connection, command.Transaction, session, ct).ConfigureAwait(false);
+            await ApplyAsync(connection, command.Transaction, session, eventData.Context, ct).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Writes the context's tenant into an open connection's session unless it already carries it; used by
-    /// <see cref="TenantConnectionExtensions.OpenTenantConnectionAsync"/> for commands EF does not execute.
+    /// Writes the context's tenant into an open connection's session, always; used by
+    /// <see cref="TenantConnectionExtensions.OpenTenantConnectionAsync"/> for commands EF does not execute. The caller may
+    /// roll those back out of sight, so the write is not remembered either.
     /// </summary>
     internal async Task EnsureSessionAsync(
         DbConnection connection, DbTransaction? transaction, ModuleDbContext context, CancellationToken ct)
     {
         if (Resolve(connection, context) is not { } session)
             return;
-        if (_applied.TryGetValue(connection, out var box) && box.Value == session)
-            return;
-        await ApplyAsync(connection, transaction, session, ct).ConfigureAwait(false);
+        await ApplyAsync(connection, transaction, session, context, ct).ConfigureAwait(false);
+        _applied.Remove(connection);
     }
 
     private TenantSession? Stale(DbConnection connection, CommandEventData eventData)
@@ -168,18 +172,30 @@ public abstract class TenantSessionInterceptor : DbConnectionInterceptor, IDbCom
             _applied.Remove(Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetDbConnection(context.Database));
     }
 
-    private void Apply(DbConnection connection, DbTransaction? transaction, TenantSession session)
+    private void Apply(DbConnection connection, DbTransaction? transaction, TenantSession session, Microsoft.EntityFrameworkCore.DbContext? context)
     {
+        // Forget first: a write that fails half-way leaves the session unknown.
+        _applied.Remove(connection);
         using var command = Create(connection, transaction, session);
         command.ExecuteNonQuery();
-        _applied.AddOrUpdate(connection, new StrongBox<TenantSession>(session));
+        Remember(connection, transaction, session, context);
     }
 
-    private async Task ApplyAsync(DbConnection connection, DbTransaction? transaction, TenantSession session, CancellationToken ct)
+    private async Task ApplyAsync(
+        DbConnection connection, DbTransaction? transaction, TenantSession session, Microsoft.EntityFrameworkCore.DbContext? context, CancellationToken ct)
     {
+        _applied.Remove(connection);
         await using var command = Create(connection, transaction, session);
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        _applied.AddOrUpdate(connection, new StrongBox<TenantSession>(session));
+        Remember(connection, transaction, session, context);
+    }
+
+    // Only a write that no rollback can revert may be trusted later.
+    private void Remember(
+        DbConnection connection, DbTransaction? transaction, TenantSession session, Microsoft.EntityFrameworkCore.DbContext? context)
+    {
+        if (transaction is null && context?.Database.CurrentTransaction is null && System.Transactions.Transaction.Current is null)
+            _applied.AddOrUpdate(connection, new StrongBox<TenantSession>(session));
     }
 
     private DbCommand Create(DbConnection connection, DbTransaction? transaction, TenantSession session)

@@ -1215,7 +1215,7 @@ isolation, hash-chained security audit, probe suite), and the provider integrati
 - **Agent tokens never manage the person.** A token with `act` (token exchange) is the person as subject, capped by the agent's role.
   Anything that changes the person's account or issues new tokens for them would drop the cap: `[RefuseAgentTokens]` (controllers) or
   `AgentTokens.IsAgent` (filters) in `Modulus.Identity`, and `TokenPrincipalFactory.RevalidateAsync` refuses such a grant. Apply the same
-  to any new self-service endpoint.
+  to any new self-service endpoint. A shop-floor PIN token (`amr` = `pin`) is limited the same way: `AgentTokens.IsLimited` covers both.
   **Not capped:** the token keeps the person's roles (the permission resolver needs them), so a plain role check (`[Authorize(Roles = ...)]`,
   REPR `Roles(...)`, `ICurrentUser.IsInRole`) lets an agent through. Guard anything an agent must not do with a permission, not a role.
 

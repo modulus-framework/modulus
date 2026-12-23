@@ -126,7 +126,7 @@ public sealed class TenantScopedCollection<T>
     public Task<UpdateResult> UpdateOneAsync(
         FilterDefinition<T> filter, UpdateDefinition<T> update, UpdateOptions? options = null, CancellationToken ct = default)
     {
-        Check(update);
+        Check(update, options?.IsUpsert == true);
         return _inner.UpdateOneAsync(Scope(filter), update, options, ct);
     }
 
@@ -138,7 +138,7 @@ public sealed class TenantScopedCollection<T>
     public Task<UpdateResult> UpdateManyAsync(
         FilterDefinition<T> filter, UpdateDefinition<T> update, UpdateOptions? options = null, CancellationToken ct = default)
     {
-        Check(update);
+        Check(update, options?.IsUpsert == true);
         return _inner.UpdateManyAsync(Scope(filter), update, options, ct);
     }
 
@@ -163,7 +163,7 @@ public sealed class TenantScopedCollection<T>
         FilterDefinition<T> filter, UpdateDefinition<T> update, FindOneAndUpdateOptions<T, T>? options = null,
         CancellationToken ct = default)
     {
-        Check(update);
+        Check(update, options?.IsUpsert == true);
         return _inner.FindOneAndUpdateAsync(Scope(filter), update, options, ct);
     }
 
@@ -212,7 +212,7 @@ public sealed class TenantScopedCollection<T>
                     IsUpsert = replace.IsUpsert,
                 };
             case UpdateOneModel<T> one:
-                Check(one.Update);
+                Check(one.Update, one.IsUpsert);
                 return new UpdateOneModel<T>(Scope(one.Filter), one.Update)
                 {
                     ArrayFilters = one.ArrayFilters,
@@ -221,7 +221,7 @@ public sealed class TenantScopedCollection<T>
                     IsUpsert = one.IsUpsert,
                 };
             case UpdateManyModel<T> many:
-                Check(many.Update);
+                Check(many.Update, many.IsUpsert);
                 return new UpdateManyModel<T>(Scope(many.Filter), many.Update)
                 {
                     ArrayFilters = many.ArrayFilters,
@@ -238,11 +238,14 @@ public sealed class TenantScopedCollection<T>
         }
     }
 
-    private void Check(UpdateDefinition<T> update)
+    private void Check(UpdateDefinition<T> update, bool upsert)
     {
         ArgumentNullException.ThrowIfNull(update);
         if (_tenant.IsHost)
             return;
+        // With no tenant the filter matches nothing, so an upsert would insert a document nobody owns.
+        if (upsert && _tenant.TenantId is null)
+            throw new CrossTenantWriteException(typeof(T).Name, Guid.Empty, null);
         var rendered = update.Render(new RenderArgs<T>(_inner.DocumentSerializer, _inner.Settings.SerializerRegistry));
         if (TouchesTenantField(rendered))
             throw new InvalidOperationException(
@@ -253,7 +256,7 @@ public sealed class TenantScopedCollection<T>
     {
         if (rendered is BsonArray pipeline)
             return pipeline.OfType<BsonDocument>().Any(stage => stage.Names.Any(n => n is "$replaceRoot" or "$replaceWith")
-                || TouchesTenantField(stage));
+                || stage.Any(DropsTenantField) || TouchesTenantField(stage));
 
         if (rendered is not BsonDocument document)
             return false;
@@ -271,6 +274,18 @@ public sealed class TenantScopedCollection<T>
 
         return false;
     }
+
+    // The stages that remove a field without naming it under an operator document.
+    private bool DropsTenantField(BsonElement stage) => stage.Name switch
+    {
+        "$unset" => stage.Value is BsonArray names
+            ? names.Any(n => n is BsonString name && IsTenantPath(name.Value))
+            : stage.Value is BsonString single && IsTenantPath(single.Value),
+        // An inclusion projection keeps only what it lists (and it may not list the tenant field), so it drops the tenant.
+        "$project" => stage.Value is BsonDocument fields
+            && fields.Any(f => f.Name != "_id" && !((f.Value.IsBoolean || f.Value.IsNumeric) && !f.Value.ToBoolean())),
+        _ => false,
+    };
 
     private bool IsTenantPath(string path)
         => path == _tenantField || path.StartsWith(_tenantField + ".", StringComparison.Ordinal);

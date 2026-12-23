@@ -25,6 +25,9 @@ internal static class TokenPrincipalFactory
     /// <summary>How the person authenticated (RFC 8176 values such as <c>pwd</c>, <c>otp</c>, <c>mfa</c>, <c>hwk</c>); access token only.</summary>
     internal const string MethodClaim = "amr";
 
+    /// <summary>The <c>amr</c> value of a shop-floor PIN sign-in.</summary>
+    internal const string PinMethod = "pin";
+
     /// <summary>The session this token belongs to (<see cref="Modulus.Identity.Abstractions.ModulusSession"/>); a refresh keeps it.</summary>
     internal const string SessionClaim = "sid";
 
@@ -129,8 +132,8 @@ internal static class TokenPrincipalFactory
         UserManager<TUser> userManager, ClaimsPrincipal grant)
         where TUser : ModulusUser
     {
-        // The rebuilt principal is the person's alone: rebuilding an agent's token would drop its cap.
-        if (AgentTokens.IsAgent(grant))
+        // The rebuilt principal is the person's alone, with every role: rebuilding a limited token would drop its limit.
+        if (AgentTokens.IsLimited(grant))
             return null;
 
         var subject = grant.GetClaim(OpenIddictConstants.Claims.Subject);

@@ -89,8 +89,11 @@ public sealed class TenantConnectionInterceptor(
 
     private void Apply(DbConnection connection, TenantDatabaseTarget target)
     {
+        // A shared store lives in the host database: a reused connection may still point at another tenant's own database.
         if (target.ConnectionString is not null)
             Retarget(connection, target.ConnectionString);
+        else
+            RestoreHost(connection);
     }
 
     /// <summary>

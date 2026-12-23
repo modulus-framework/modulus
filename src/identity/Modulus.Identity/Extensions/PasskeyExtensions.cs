@@ -84,7 +84,7 @@ public static class PasskeyExtensions
 
         var signedIn = group.MapGroup("").RequireAuthorization();
         signedIn.AddEndpointFilter(async (context, next) =>
-            AgentTokens.IsAgent(context.HttpContext.User) ? Results.StatusCode(StatusCodes.Status403Forbidden) : await next(context));
+            AgentTokens.IsLimited(context.HttpContext.User) ? Results.StatusCode(StatusCodes.Status403Forbidden) : await next(context));
 
         signedIn.MapPost("/register/options", async (ClaimsPrincipal caller, IPasskeyService passkeys, IOptions<PasskeyOptions> options, TimeProvider clock, CancellationToken ct) =>
         {
