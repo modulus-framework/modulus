@@ -508,7 +508,10 @@ public sealed class RabbitMqTransport : IMessageTransport, IMessageTransportHeal
             var decoded = !notRegistered &&
                 RabbitMqMessageCodec.TryDecode(endpoint, delivery.Body, delivery.BasicProperties, out envelope, out reason, MessageTypes);
             var failure = notRegistered ? "No consumer on this host handles this message type." : reason;
-            incoming.Writer.TryWrite(new Incoming(channel, delivery, decoded ? envelope : null, failure, notRegistered));
+            // The client reuses the body's buffer once this handler returns, and the delivery runs later: a body that is to be
+            // parked as it came must be copied now.
+            var raw = decoded ? default : delivery.Body.ToArray();
+            incoming.Writer.TryWrite(new Incoming(channel, delivery, decoded ? envelope : null, raw, failure, notRegistered));
             return Task.CompletedTask;
         };
 
@@ -527,6 +530,7 @@ public sealed class RabbitMqTransport : IMessageTransport, IMessageTransportHeal
         using var slots = new SemaphoreSlim(limit, limit);
         var tails = new Dictionary<string, Task<bool>>(StringComparer.Ordinal);
         var workers = new List<Task<bool>>();
+        var pruneAt = 1024;
         await foreach (var item in reader.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
         {
             await slots.WaitAsync(CancellationToken.None).ConfigureAwait(false);
@@ -547,6 +551,17 @@ public sealed class RabbitMqTransport : IMessageTransport, IMessageTransportHeal
 
             workers.Add(task);
             workers.RemoveAll(t => t.IsCompleted);
+
+            // A settled predecessor no longer orders anything. Without this, one entry per partition key ever seen stays.
+            if (tails.Count >= pruneAt)
+            {
+                foreach (var settled in tails.Where(t => t.Value.IsCompletedSuccessfully && t.Value.Result).Select(t => t.Key).ToArray())
+                {
+                    tails.Remove(settled);
+                }
+
+                pruneAt = Math.Max(1024, tails.Count * 2);
+            }
         }
 
         await Task.WhenAll(workers).ConfigureAwait(false);
@@ -583,34 +598,61 @@ public sealed class RabbitMqTransport : IMessageTransport, IMessageTransportHeal
             return false;
         }
 
-        if (item.Envelope is null)
+        // A failure here is the bus or this transport failing to settle (for example a full error queue that refuses the
+        // copy), not the consumer failing. The delivery is held and tried again: left unacknowledged it would never come back
+        // while the channel is open, and requeueing it at once would use up the quorum queue's delivery limit, which drops it.
+        for (var attempt = 1; ; attempt++)
         {
-            // No consumer for the type goes to _skipped (UC-03); anything else that cannot be rebuilt goes to _error so an
-            // operator can read it. The raw message is kept either way, then acknowledged.
-            var target = item.NotRegistered ? endpoint + "_skipped" : endpoint + "_error";
-            await PublishRaw(target, item.Args.Body, item.Args.BasicProperties, item.Reason).ConfigureAwait(false);
-            await item.Channel.BasicAckAsync(item.Args.DeliveryTag, multiple: false).ConfigureAwait(false);
-            return true;
+            try
+            {
+                if (item.Envelope is null)
+                {
+                    // No consumer for the type goes to _skipped (UC-03); anything else that cannot be rebuilt goes to _error so
+                    // an operator can read it. The raw message is kept either way, then acknowledged.
+                    var target = item.NotRegistered ? endpoint + "_skipped" : endpoint + "_error";
+                    await PublishRaw(target, item.RawBody, item.Args.BasicProperties, item.Reason).ConfigureAwait(false);
+                }
+                else
+                {
+                    await _receive!(item.Envelope, _abort.Token).ConfigureAwait(false);
+                }
+
+                await item.Channel.BasicAckAsync(item.Args.DeliveryTag, multiple: false).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException) when (_abort.IsCancellationRequested)
+            {
+                // Aborted at the stop timeout: give the message back to the broker.
+                break;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException && item.Channel.IsOpen)
+            {
+                try
+                {
+                    var delay = RabbitMqReconnectBackoff.DelayFor(attempt, _options.ReconnectMinDelay, _options.ReconnectMaxDelay);
+                    await Task.Delay(delay, _closing.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
         }
 
-        try
-        {
-            await _receive!(item.Envelope, _abort.Token).ConfigureAwait(false);
-            await item.Channel.BasicAckAsync(item.Args.DeliveryTag, multiple: false).ConfigureAwait(false);
-            return true;
-        }
-        catch (OperationCanceledException) when (_abort.IsCancellationRequested)
-        {
-            // Aborted at the stop timeout: give the message back to the broker.
-            await item.Channel.BasicNackAsync(item.Args.DeliveryTag, multiple: false, requeue: true).ConfigureAwait(false);
-            return false;
-        }
+        await item.Channel.BasicNackAsync(item.Args.DeliveryTag, multiple: false, requeue: true).ConfigureAwait(false);
+        return false;
     }
 
 #pragma warning restore VSTHRD003
 
     /// <summary>One delivery as the broker sent it, with its decoded envelope when it could be decoded.</summary>
-    private sealed record Incoming(IChannel Channel, BasicDeliverEventArgs Args, MessageEnvelope? Envelope, string? Reason, bool NotRegistered = false);
+    private sealed record Incoming(
+        IChannel Channel,
+        BasicDeliverEventArgs Args,
+        MessageEnvelope? Envelope,
+        ReadOnlyMemory<byte> RawBody,
+        string? Reason,
+        bool NotRegistered);
 
     private Task Publish(
         string queue,

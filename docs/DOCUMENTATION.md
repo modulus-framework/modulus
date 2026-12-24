@@ -6538,6 +6538,8 @@ A second review pass, after release 3.5.0.
   - A backfill that gave up sent the source's exception message to the lineage server. It now sends the exception
     type; the message stays on the run.
   - Analytics and messaging HTTP clients dropped a sub-path from their base address (`https://host/airflow`).
+  - The RabbitMQ transport could park a message with another delivery's body, and a delivery it could not settle stayed
+    unacknowledged. The PostgreSQL purge matched live queues such as `payment-error`.
 
 **Open (decisions, not changed)**
 
@@ -6554,6 +6556,8 @@ A second review pass, after release 3.5.0.
 - [ ] A SCIM client can change the email of any account of its company, administrators included. Trust it as much as the
   identity provider.
 - [ ] Two sign-ins at the same moment can both pass the concurrent-session limit.
+- [ ] An ordered consumer's delayed redelivery keeps its place in the partition only on PostgreSQL. On RabbitMQ and
+  in-memory, later messages of the partition run first.
 
 **Review coverage** (selected paths, not every line)
 
@@ -6572,6 +6576,6 @@ A second review pass, after release 3.5.0.
 - Search, notifications, tenant data lifecycle, the gRPC and GraphQL libraries, and the tenant hand-over of
   `Modulus.Messaging`.
 - Messaging: the bus's receive and retry path, the error-replay endpoints, wire type resolution, and the RabbitMQ and
-  Kafka publishers and consumers. Not the transports' internals.
+  Kafka publishers and consumers, and the PostgreSQL, RabbitMQ and in-memory transports.
 - Module events: the outbox processors, the inbox stores and handler, and the Rebus saga pipeline.
 - CLI templates: insecure settings, and the permission on generated HTTP, gRPC and GraphQL operations.

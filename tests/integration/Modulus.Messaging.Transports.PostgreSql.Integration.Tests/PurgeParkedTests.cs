@@ -32,6 +32,23 @@ public sealed class PurgeParkedTests(PostgreSqlBroker database) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_live_queue_whose_name_only_looks_like_a_parked_one_is_not_purged()
+    {
+        await using var transport = new PostgreSqlTransport(database.Options());
+        var endpoint = "payment-error"; // '_' in a LIKE pattern would match the '-'
+        await transport.Start([], (_, _) => Task.CompletedTask, CancellationToken.None);
+        await transport.Send(
+            new MessageEnvelope(Guid.NewGuid(), endpoint, new OrderPlaced(Guid.NewGuid()), new Dictionary<string, string>()),
+            CancellationToken.None);
+        await Task.Delay(100);
+
+        await transport.PurgeParkedAsync(TimeSpan.Zero, CancellationToken.None);
+
+        Assert.Equal(1, await CountRowsAsync(endpoint));
+        await transport.Stop(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task A_negative_retention_is_refused()
     {
         await using var transport = new PostgreSqlTransport(database.Options());

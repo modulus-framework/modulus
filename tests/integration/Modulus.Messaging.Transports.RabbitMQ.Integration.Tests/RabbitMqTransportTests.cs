@@ -77,6 +77,63 @@ public sealed class RabbitMqTransportTests(RabbitMqBroker broker) : IClassFixtur
     }
 
     [Fact]
+    public async Task A_parked_message_keeps_its_own_body_while_other_deliveries_arrive()
+    {
+        var endpoint = Endpoint();
+        const int Count = 300;
+        await using var inspect = await Inspect();
+        await using var channel = await inspect.Connection.CreateChannelAsync();
+        await channel.QueueDeclareAsync(endpoint, durable: true, exclusive: false, autoDelete: false,
+            arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" });
+        var sent = new HashSet<string>();
+        for (var i = 0; i < Count; i++)
+        {
+            // No type header: the transport cannot decode it and parks the raw body.
+            var body = $"{i}:" + new string((char)('a' + (i % 26)), 2000);
+            sent.Add(body);
+            await channel.BasicPublishAsync(string.Empty, endpoint, System.Text.Encoding.UTF8.GetBytes(body));
+        }
+
+        await using var host = await StartBus(b => b.AddConsumer<RecordingConsumer, OrderPlaced>(endpoint));
+
+        var parked = new List<string>();
+        while (parked.Count < Count && await TryGet(inspect, $"{endpoint}_error") is { } result)
+        {
+            parked.Add(System.Text.Encoding.UTF8.GetString(result.Body.Span));
+        }
+
+        parked.Should().HaveCount(Count);
+        parked.ToHashSet().SetEquals(sent).Should().BeTrue("every parked copy is the body that was received");
+    }
+
+    [Fact]
+    public async Task A_delivery_that_could_not_be_settled_is_tried_again()
+    {
+        var endpoint = Endpoint();
+        var options = broker.Options();
+        options.ReconnectMinDelay = TimeSpan.FromMilliseconds(100);
+        await using var transport = new RabbitMqTransport(options);
+        var calls = 0;
+        var done = new TaskCompletionSource();
+        await transport.Start([endpoint], (_, _) =>
+        {
+            // The first attempt fails as a refused publish to the error queue would.
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                throw new InvalidOperationException("the error queue refused the message");
+            }
+
+            done.TrySetResult();
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+
+        await transport.Send(new MessageEnvelope(Guid.NewGuid(), endpoint, new OrderPlaced(Guid.NewGuid()), new Dictionary<string, string>()), CancellationToken.None);
+
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await transport.Stop(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task RULE_02_a_message_in_flight_at_shutdown_is_delivered_again_to_the_next_host()
     {
         var endpoint = Endpoint();

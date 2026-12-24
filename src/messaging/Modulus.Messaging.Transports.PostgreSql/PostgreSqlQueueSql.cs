@@ -67,17 +67,17 @@ internal static class PostgreSqlQueueSql
         RETURNING q.id, q.lock_token, q.message_id, q.message_type, q.consumer_key, q.body, q.headers::text, q.priority, q.sequence, q.delivery_count
         """;
 
-    /// <summary>
-    /// Deletes the parked rows (the <c>_error</c> and <c>_skipped</c> queues) parked before @cutoff that no host has claimed.
-    /// A parked row's visible_at is the time it was parked. A live queue whose name ends in those suffixes is matched too,
-    /// so an endpoint should not be named like one.
-    /// </summary>
     /// <summary>Counts the rows of each queue (ready, claimed, and parked alike) for the queue-depth gauge.</summary>
     public static string QueueDepth(string table) =>
         $"SELECT queue, count(*) FROM {table} GROUP BY queue";
 
+    /// <summary>
+    /// Deletes the parked rows (the <c>_error</c> and <c>_skipped</c> queues) parked before @cutoff that no host has claimed.
+    /// A parked row's visible_at is the time it was parked. A live queue whose name ends in those suffixes is matched too,
+    /// so an endpoint should not be named like one. The suffix is compared literally: in LIKE, its '_' would match any character.
+    /// </summary>
     public static string PurgeParked(string table) =>
-        $"DELETE FROM {table} WHERE (queue LIKE '%' || @error_suffix OR queue LIKE '%' || @skipped_suffix) AND lock_token IS NULL AND visible_at < @cutoff";
+        $"DELETE FROM {table} WHERE (right(queue, length(@error_suffix)) = @error_suffix OR right(queue, length(@skipped_suffix)) = @skipped_suffix) AND lock_token IS NULL AND visible_at < @cutoff";
 
     /// <summary>
     /// Inserts a row. A delayed redelivery becomes visible after @delay_ms from the database clock; a scheduled row
