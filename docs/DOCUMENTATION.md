@@ -6582,23 +6582,37 @@ A second review pass, after release 3.5.0.
 
 ### Remaining before production ready (2026-12-24)
 
-**Release** (published packages up to 3.5.0 have the isolation leaks above, so this comes first)
+**Release** (published packages up to 3.5.0 have the isolation leaks above and the defects below, so this comes first)
 
-- [ ] Push `main` and check that CI passes. CI has not run on the review's commits.
+- [ ] Commit and push the fixes below, then check that CI passes. On `86baf02e` the CLI integration tests and the
+  security scan failed: the pack step failed package validation (`CachingBehavior`), and the scan job also had only the
+  .NET 10 SDK. Both are fixed; a full pack now passes locally.
 - [ ] Release 3.5.1: bump `VersionPrefix`, `FrameworkVersion` and `website/docs/cli/version.md`, move the
   `[Unreleased]` changelog entry, then tag `v3.5.1` (see *Release notes for maintainers* in `AGENTS.md`).
 - [ ] Put the upgrade notes in the release announcement, including the data to check after the saga and tenant
-  filter fixes and the parked RabbitMQ messages.
+  filter fixes, the parked RabbitMQ messages, and messages the EF inbox dead-lettered.
 
-**Verification not run on the current code**
+**Fixed on 2026-12-24** (not released)
 
+- [x] Messaging EF inbox on a context with `EnableRetryOnFailure` dead-lettered every message.
+- [x] A transactional command sent from a consumer failed on the inbox's context.
+- [x] Quartz jobs lost the acting agent and did not load the queuer's roles.
+- [x] The post-quantum key ring file could not be replaced on Windows while being read (found by the unit tests).
+- [x] Messaging outbox resent a message when the host stopped just after sending it.
+- [x] `CachingBehavior` lost its released constructor.
+
+**Verified on 2026-12-24**: format check; Release build (0 warnings, 0 errors); pack of 88 packages with validation;
+unit tests on net10.0 and net11.0 (the one failing assembly, Cryptography, passes after the fix); integration tests of
+Messaging (including the transports, outbox and sagas), Quartz, Outbox, EF Core providers, OpenBao, S3, Google Cloud,
+Search, and Analytics (EF Core, ClickHouse, OpenLineage). The website build passes in CI.
+
+**Verification not run on the current code** (the machine ran out of memory and disk)
+
+- [ ] `Modulus.Analytics.Providers.Integration.Tests` (Airflow, Superset, Debezium), `Modulus.Observability.Stack` and the Docker-backed
+  tests of the three MongoDB test projects.
 - [ ] `Modulus.Messaging.Chaos.Tests` (about 90 minutes). The last recorded run is from 2026-11-16, before the
   transport changes.
-- [ ] `Modulus.Cli.Integration.Tests`: generate apps from the packed framework and run their tests.
-- [ ] A Release build and `dotnet pack`. Free disk space first for this and the previous item.
-- [ ] The full integration sweep in one pass on net10.0 and net11.0. After the last full sweep, only the changed
-  projects were run again.
-- [ ] A website build (`website/`), to check the edited pages.
+- [ ] `Modulus.Cli.Integration.Tests`: generate apps from the packed framework and run their tests. CI runs them.
 - [ ] A live Debezium connector with Kafka, and live Doris, Airflow and Superset (see the analytics section).
 - [ ] The AI platform's own conformance suite against a generated app, before the connector is activated.
 
@@ -6609,9 +6623,10 @@ A second review pass, after release 3.5.0.
 
 **Review not done**
 
-The review covered selected paths (see *Review coverage*). Not listed there: the storage, secrets and cryptography
-providers, background jobs, settings, features and localization, the CLI generators beyond their security-relevant
-templates, and `Modulus.Messaging` sagas, outbox and inbox.
+On 2026-12-24 the messaging sagas, outbox and inbox, settings, the secret cache and tenant database resolver, job
+queues, storage providers, the data key ring and envelope, and the EF localization store were also read. Still not
+read: features, the in-memory localization and settings stores, and the CLI generators beyond their security-relevant
+templates.
 
 **Each deployment** (operator work, not framework code)
 

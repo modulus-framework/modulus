@@ -104,7 +104,24 @@ public sealed class InboxTests : IAsyncLifetime
             .Should().ContainSingle().Which.Should().Be("new");
     }
 
-    private async Task StartAsync(Action<Modulus.Messaging.MessagingBusBuilder> consumers)
+    [Fact]
+    public async Task A_context_with_a_retrying_execution_strategy_consumes_in_the_attempts_transaction()
+    {
+        await StartAsync(b => b.AddConsumer<RecordingConsumer, OrderPlaced>("orders"), retrying: true);
+
+        await Transport().Send(Envelope("orders", new OrderPlaced(Guid.NewGuid()), typeof(RecordingConsumer)), CancellationToken.None);
+
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
+        while (Transport().Errors("orders").Count == 0 && await CountRowsAsync() != 1 && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Transport().Errors("orders").Select(d => d.Exception?.Message).Should().BeEmpty();
+        (await CountRowsAsync()).Should().Be(1);
+    }
+
+    private async Task StartAsync(Action<Modulus.Messaging.MessagingBusBuilder> consumers, bool retrying = false)
     {
         // The keep-alive connection holds the shared in-memory database open. Each DbContext opens its own
         // connection to it: one SqliteConnection is not thread-safe, and the consumer and the test read
@@ -114,7 +131,9 @@ public sealed class InboxTests : IAsyncLifetime
         await _connection.OpenAsync();
 
         var services = new ServiceCollection();
-        services.AddDbContext<InboxTestDb>(o => o.UseSqlite(connectionString));
+        services.AddDbContext<InboxTestDb>(o => o.UseSqlite(
+            connectionString,
+            sqlite => { if (retrying) sqlite.ExecutionStrategy(d => new RetryingStrategy(d)); }));
         services.AddModulusMessaging(b =>
         {
             consumers(b);
@@ -186,4 +205,11 @@ public sealed class InboxTests : IAsyncLifetime
 
         return condition();
     }
+}
+
+// What every Modulus relational provider configures (EnableRetryOnFailure), for SQLite.
+internal sealed class RetryingStrategy(Microsoft.EntityFrameworkCore.Storage.ExecutionStrategyDependencies dependencies)
+    : Microsoft.EntityFrameworkCore.Storage.ExecutionStrategy(dependencies, 3, TimeSpan.FromSeconds(1))
+{
+    protected override bool ShouldRetryOn(Exception exception) => false;
 }

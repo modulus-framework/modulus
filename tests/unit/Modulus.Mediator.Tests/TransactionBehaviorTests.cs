@@ -149,6 +149,31 @@ public sealed class TransactionBehaviorTests
         (await fixture.CountItemsAsync()).Should().Be(0, "the EF transaction should roll back the insert");
     }
 
+    [Fact]
+    public async Task A_context_already_in_a_transaction_is_left_to_whoever_opened_it()
+    {
+        // A command sent from a message consumer: the consume attempt holds the transaction.
+        using var fixture = new SqliteFixture();
+        await fixture.CreateSchemaAsync();
+        var sp = fixture.BuildScope();
+        var db = sp.GetRequiredService<TxDbContext>();
+        await using var outer = await db.Database.BeginTransactionAsync();
+        var behavior = new TransactionBehavior<PlainCommand, int>(sp, TxOptions);
+
+        await behavior.HandleAsync(
+            new PlainCommand(),
+            async () =>
+            {
+                db.Items.Add(new TxItem { Name = "A" });
+                return await db.SaveChangesAsync();
+            },
+            default);
+
+        db.Database.CurrentTransaction.Should().BeSameAs(outer);
+        await outer.RollbackAsync();
+        (await fixture.CountItemsAsync()).Should().Be(0, "the outer owner decides whether the write is kept");
+    }
+
     // ── Scoping policy (the P0-4 fix) ───────────────────────────────
 
     [Fact]

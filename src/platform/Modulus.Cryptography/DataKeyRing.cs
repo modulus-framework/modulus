@@ -79,7 +79,11 @@ public sealed class FileDataKeyRingStore(string path) : IDataKeyRingStore
             keys.Add(key);
             var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(keys.Select(k => new Entry(k.KeyId, k.CreatedAt, Convert.ToBase64String(k.Envelope)))));
-            File.Move(temporary, path, overwrite: true);
+            WhenNotInUse(() =>
+            {
+                File.Move(temporary, path, overwrite: true);
+                return true;
+            });
         }
     }
 
@@ -99,11 +103,29 @@ public sealed class FileDataKeyRingStore(string path) : IDataKeyRingStore
         }
     }
 
+    // Readers take no lock, and on Windows a file that another process (or a virus scanner) has open cannot be replaced, nor
+    // opened while it is being replaced. Both pass in milliseconds; a real permission problem still surfaces after the deadline.
+    private static T WhenNotInUse<T>(Func<T> action)
+    {
+        var deadline = Environment.TickCount64 + 30_000;
+        while (true)
+        {
+            try
+            {
+                return action();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && Environment.TickCount64 < deadline)
+            {
+                Thread.Sleep(20);
+            }
+        }
+    }
+
     private List<WrappedDataKey> Read()
     {
         if (!File.Exists(path))
             return [];
-        var entries = JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(path)) ?? [];
+        var entries = JsonSerializer.Deserialize<List<Entry>>(WhenNotInUse(() => File.ReadAllText(path))) ?? [];
         return entries.Select(e => new WrappedDataKey(e.KeyId, e.CreatedAt, Convert.FromBase64String(e.Envelope))).OrderBy(k => k.CreatedAt).ToList();
     }
 }

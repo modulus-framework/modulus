@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Modulus.Platform.Tests" />
+    <!-- The durable scheduler carries and restores the same job context as the in-memory queue. -->
+    <InternalsVisibleTo Include="Modulus.BackgroundJobs.Quartz" />
   </ItemGroup>
 
 </Project>

@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Messaging EF inbox with a retrying database.** With `EnableRetryOnFailure` (set by the Modulus SQL Server, PostgreSQL and MySQL providers), every message consumed through the EF inbox failed with "does not support user-initiated transactions" and went to `_error`. Published packages up to 3.5.0 have this; replay the parked messages after upgrading. A custom `IConsumeUnitOfWork` can override the new `Execute` to do the same.
+- **Commands sent from a consumer.** A transactional command sent from a consumer that used the inbox's `DbContext` failed because a transaction was already open. It now joins that transaction.
+- **Quartz jobs and agents (security).** A job queued through an agent did not carry the agent, so a permission the job re-checked was not capped by the agent's role. The queuer's roles were also not loaded, so role grants were refused.
+- **Post-quantum key ring file on Windows.** Creating or rotating a data key failed with "Access to the path is denied" while another process or a virus scanner had the ring file open.
+- **Messaging outbox shutdown.** A shutdown between a send and the removal of the row no longer sends the message again (EF Core and Npgsql outboxes).
+- **`CachingBehavior` constructor.** The four-argument constructor of 3.x was missing, which broke compiled callers and failed package validation.
 - **Cancelling an analytics backfill.** A cancel made while a page was being read was overwritten: the run ended `Completed`, which also started the Airflow pipeline, or `Failed`. The run status is now a concurrency token (no schema change).
 - **Sagas ran handlers outside their company (security).** Messages received through `Modulus.Sagas` never had their tenant or correlation id restored: the pipeline step looked the services up in Rebus's own container, which does not have them. Handlers now run in the message's company, and a message naming an unknown or inactive company goes to the error queue. Check data written by saga or Rebus-delivered handlers on multi-tenant apps.
 - **MongoDB inbox.** A consumer whose claim had expired could mark an already processed event as failed, so it ran again.

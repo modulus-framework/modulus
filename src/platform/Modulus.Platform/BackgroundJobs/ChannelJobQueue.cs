@@ -431,7 +431,7 @@ public sealed class ChannelJobQueue(
         => initiatorId is { } id ? JobActor.ForPerson(id) : JobActor.ForSystem(jobType.Name);
 
     // The queuer's roles now. An unknown person or a missing directory gives no roles, which refuses every role grant (fail closed).
-    private static async Task<IReadOnlyCollection<string>> LoadInitiatorRolesAsync(IServiceProvider services, Guid userId, CancellationToken ct)
+    internal static async Task<IReadOnlyCollection<string>> LoadInitiatorRolesAsync(IServiceProvider services, Guid userId, CancellationToken ct)
     {
         var directory = services.GetService<IUserRoleDirectory>();
         if (directory is null)
@@ -452,9 +452,11 @@ public sealed class ChannelJobQueue(
     }
 
     // The agent role acting for that person, when the queuing request came through an agent (A9-1): the request's act claim.
-    private string? ResolveAgentId()
+    private string? ResolveAgentId() => AgentOf(sp);
+
+    internal static string? AgentOf(IServiceProvider services)
     {
-        var agent = sp.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()?.HttpContext?.User.FindFirst("act")?.Value;
+        var agent = services.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()?.HttpContext?.User.FindFirst("act")?.Value;
         return string.IsNullOrWhiteSpace(agent) ? null : agent;
     }
 

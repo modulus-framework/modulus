@@ -47,6 +47,17 @@ public sealed class CachingBehavior<TRequest, TResponse>(
     HybridCache? hybridCache = null,
     ISecurityContext? securityContext = null) : IPipelineBehavior<TRequest, TResponse>
 {
+    // The released four-argument signature, kept so code compiled against it still binds. Dependency injection uses the
+    // longer constructor above.
+    public CachingBehavior(
+        IMemoryCache cache,
+        ICurrentTenant? currentTenant,
+        ICurrentUser? currentUser,
+        HybridCache? hybridCache)
+        : this(cache, currentTenant, currentUser, hybridCache, null)
+    {
+    }
+
     // The attribute is fixed per request type; read it once per closed generic.
     private static readonly CacheForAttribute? s_attr =
         typeof(TRequest).GetCustomAttribute<CacheForAttribute>();

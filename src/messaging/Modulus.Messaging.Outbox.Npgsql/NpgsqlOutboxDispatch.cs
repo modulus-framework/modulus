@@ -118,7 +118,8 @@ public static class NpgsqlOutboxDispatch
             }
 
             consecutiveFailures = 0;
-            await ExecuteForRowAsync(dataSource, NpgsqlOutboxSql.Delete(table), row.Id, token, cancellationToken).ConfigureAwait(false);
+            // The message is out: a shutdown now must not keep the row, or it is sent again.
+            await ExecuteForRowAsync(dataSource, NpgsqlOutboxSql.Delete(table), row.Id, token, CancellationToken.None).ConfigureAwait(false);
             sent++;
         }
 

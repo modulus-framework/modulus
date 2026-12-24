@@ -51,6 +51,9 @@ public sealed class QuartzJobScheduler(
         {
             map["initiatorId"] = userId.ToString("N");
             map["actor"] = JobActor.ForPerson(userId);
+            // The agent acting for that person, so a step the job re-checks stays capped by the agent's role (A9-1).
+            if (ChannelJobQueue.AgentOf(serviceProvider) is { } agent)
+                map["agentId"] = agent;
         }
         else
         {

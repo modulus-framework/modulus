@@ -65,8 +65,12 @@ public sealed class QuartzJobAdapter<TJob, TArgs> : IJob
 
         // The actor the job runs as (A6-2): visible to the job through JobContext and to every log line of this job.
         var actor = Text(jobDataMap, "actor") ?? JobActor.ForSystem(typeof(TJob).Name);
-        if (_serviceProvider.GetService<JobContext>() is { } jobContext)
+        var jobContext = _serviceProvider.GetService<JobContext>();
+        if (jobContext is not null)
+        {
             jobContext.Actor = actor;
+            jobContext.AgentId = Text(jobDataMap, "agentId");
+        }
         using var actorScope = _logger.BeginScope(new Dictionary<string, object?> { ["JobActor"] = actor });
 
         // A job queued by a person runs only while that person may still start access (A6-1). A refused job is skipped, not retried.
@@ -87,6 +91,10 @@ public sealed class QuartzJobAdapter<TJob, TArgs> : IJob
             });
             return;
         }
+
+        // The queuer's roles as the identity store holds them now, never as they were when the job was queued.
+        if (jobContext?.InitiatorId is { } roleOwner)
+            jobContext.Roles = await ChannelJobQueue.LoadInitiatorRolesAsync(_serviceProvider, roleOwner, context.CancellationToken);
 
         var job = _serviceProvider.GetRequiredService<TJob>();
         try

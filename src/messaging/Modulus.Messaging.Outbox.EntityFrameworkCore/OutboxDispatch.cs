@@ -134,7 +134,8 @@ public static class OutboxDispatch
             }
 
             consecutiveFailures = 0;
-            await mine.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+            // The message is out: a shutdown now must not keep the row, or it is sent again.
+            await mine.ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             sent++;
         }
 

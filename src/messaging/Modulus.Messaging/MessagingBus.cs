@@ -859,46 +859,52 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
         var unitOfWork = services.GetService<IConsumeUnitOfWork>();
         var inbox = services.GetService<IMessageInbox>();
 
-        if (unitOfWork is not null)
+        await InAttempt(unitOfWork, async () =>
         {
-            await unitOfWork.Begin(cancellationToken).ConfigureAwait(false);
-        }
-
-        var started = Stopwatch.GetTimestamp();
-        try
-        {
-            if (inbox is not null && !await inbox.Claim(envelope.MessageId, registration.ConsumerKey, cancellationToken).ConfigureAwait(false))
-            {
-                MessagingMetrics.InboxDuplicates.Add(1, new KeyValuePair<string, object?>("endpoint", envelope.Endpoint));
-                _logger.LogInformation("Message {MessageId} on {Endpoint} was already handled; skipped", envelope.MessageId, envelope.Endpoint);
-            }
-            else
-            {
-                await RunFiltersAsync(MessageFilterPoint.Consume, envelope, services, () => RunConsumer(registration, services, envelope, cancellationToken), 0).ConfigureAwait(false);
-                MessagingMetrics.Consumed.Add(1, MessagingMetrics.Destination(envelope.Endpoint));
-            }
-
             if (unitOfWork is not null)
             {
-                await unitOfWork.Commit(cancellationToken).ConfigureAwait(false);
+                await unitOfWork.Begin(cancellationToken).ConfigureAwait(false);
             }
 
-            MessagingMetrics.RecordProcess(envelope.Endpoint, started, errorType: null);
-            if (_observers.Count > 0) await NotifyAsync(o => o.OnConsumed(envelope)).ConfigureAwait(false);
-        }
-        catch (Exception exception)
-        {
-            MessagingMetrics.RecordProcess(envelope.Endpoint, started, exception.GetType().Name);
-            activity?.SetStatus(ActivityStatusCode.Error);
-            if (unitOfWork is not null)
+            var started = Stopwatch.GetTimestamp();
+            try
             {
-                // Rollback must run even when the attempt was cancelled, so it does not take the token.
-                await unitOfWork.Rollback(CancellationToken.None).ConfigureAwait(false);
-            }
+                if (inbox is not null && !await inbox.Claim(envelope.MessageId, registration.ConsumerKey, cancellationToken).ConfigureAwait(false))
+                {
+                    MessagingMetrics.InboxDuplicates.Add(1, new KeyValuePair<string, object?>("endpoint", envelope.Endpoint));
+                    _logger.LogInformation("Message {MessageId} on {Endpoint} was already handled; skipped", envelope.MessageId, envelope.Endpoint);
+                }
+                else
+                {
+                    await RunFiltersAsync(MessageFilterPoint.Consume, envelope, services, () => RunConsumer(registration, services, envelope, cancellationToken), 0).ConfigureAwait(false);
+                    MessagingMetrics.Consumed.Add(1, MessagingMetrics.Destination(envelope.Endpoint));
+                }
 
-            throw;
-        }
+                if (unitOfWork is not null)
+                {
+                    await unitOfWork.Commit(cancellationToken).ConfigureAwait(false);
+                }
+
+                MessagingMetrics.RecordProcess(envelope.Endpoint, started, errorType: null);
+                if (_observers.Count > 0) await NotifyAsync(o => o.OnConsumed(envelope)).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                MessagingMetrics.RecordProcess(envelope.Endpoint, started, exception.GetType().Name);
+                activity?.SetStatus(ActivityStatusCode.Error);
+                if (unitOfWork is not null)
+                {
+                    // Rollback must run even when the attempt was cancelled, so it does not take the token.
+                    await unitOfWork.Rollback(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                throw;
+            }
+        }, cancellationToken).ConfigureAwait(false);
     }
+
+    private static Task InAttempt(IConsumeUnitOfWork? unitOfWork, Func<Task> attempt, CancellationToken cancellationToken) =>
+        unitOfWork is null ? attempt() : unitOfWork.Execute(attempt, cancellationToken);
 
     /// <summary>Runs each registered <see cref="IConsumeScope"/>'s verification. A throw refuses the attempt.</summary>
     private static async Task<List<Func<IDisposable?>>> PrepareConsumeScopesAsync(
@@ -953,53 +959,57 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
         using var entered = EnterAll(prepared);
         var unitOfWork = services.GetService<IConsumeUnitOfWork>();
         var inbox = services.GetService<IMessageInbox>();
-        if (unitOfWork is not null)
-        {
-            await unitOfWork.Begin(cancellationToken).ConfigureAwait(false);
-        }
 
-        try
-        {
-            var fresh = new List<MessageEnvelope>(envelopes.Count);
-            foreach (var envelope in envelopes)
-            {
-                if (inbox is not null && !await inbox.Claim(envelope.MessageId, registration.ConsumerKey, cancellationToken).ConfigureAwait(false))
-                {
-                    MessagingMetrics.InboxDuplicates.Add(1, new KeyValuePair<string, object?>("endpoint", envelope.Endpoint));
-                    continue;
-                }
-
-                fresh.Add(envelope);
-            }
-
-            if (fresh.Count > 0)
-            {
-                await RunFiltersAsync(MessageFilterPoint.Consume, fresh[0], services, () => RunWithTimeoutAsync(
-                    registration.Options.ConsumeTimeout,
-                    fresh[0].Endpoint,
-                    token => registration.InvokeBatch!(services, fresh, token),
-                    cancellationToken), 0).ConfigureAwait(false);
-                foreach (var envelope in fresh)
-                {
-                    MessagingMetrics.Consumed.Add(1, MessagingMetrics.Destination(envelope.Endpoint));
-                    if (_observers.Count > 0) await NotifyAsync(o => o.OnConsumed(envelope)).ConfigureAwait(false);
-                }
-            }
-
-            if (unitOfWork is not null)
-            {
-                await unitOfWork.Commit(cancellationToken).ConfigureAwait(false);
-            }
-        }
-        catch
+        await InAttempt(unitOfWork, async () =>
         {
             if (unitOfWork is not null)
             {
-                await unitOfWork.Rollback(CancellationToken.None).ConfigureAwait(false);
+                await unitOfWork.Begin(cancellationToken).ConfigureAwait(false);
             }
 
-            throw;
-        }
+            try
+            {
+                var fresh = new List<MessageEnvelope>(envelopes.Count);
+                foreach (var envelope in envelopes)
+                {
+                    if (inbox is not null && !await inbox.Claim(envelope.MessageId, registration.ConsumerKey, cancellationToken).ConfigureAwait(false))
+                    {
+                        MessagingMetrics.InboxDuplicates.Add(1, new KeyValuePair<string, object?>("endpoint", envelope.Endpoint));
+                        continue;
+                    }
+
+                    fresh.Add(envelope);
+                }
+
+                if (fresh.Count > 0)
+                {
+                    await RunFiltersAsync(MessageFilterPoint.Consume, fresh[0], services, () => RunWithTimeoutAsync(
+                        registration.Options.ConsumeTimeout,
+                        fresh[0].Endpoint,
+                        token => registration.InvokeBatch!(services, fresh, token),
+                        cancellationToken), 0).ConfigureAwait(false);
+                    foreach (var envelope in fresh)
+                    {
+                        MessagingMetrics.Consumed.Add(1, MessagingMetrics.Destination(envelope.Endpoint));
+                        if (_observers.Count > 0) await NotifyAsync(o => o.OnConsumed(envelope)).ConfigureAwait(false);
+                    }
+                }
+
+                if (unitOfWork is not null)
+                {
+                    await unitOfWork.Commit(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch
+            {
+                if (unitOfWork is not null)
+                {
+                    await unitOfWork.Rollback(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                throw;
+            }
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     private static Task RunConsumer(

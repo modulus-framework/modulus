@@ -100,7 +100,11 @@ public sealed class TransactionBehavior<TRequest, TResponse>(
         if (toWrap.Count == 0)
             return await next();
 
-        contexts = toWrap;
+        // A context already in a transaction belongs to whoever opened it (a message consume attempt, an outer command), who
+        // also commits it. EF refuses a second one.
+        contexts = toWrap.Where(ctx => ctx.Database.CurrentTransaction is null).ToList();
+        if (contexts.Count == 0)
+            return await next();
 
         // Drive the unit through an execution strategy so retrying providers
         // (EnableRetryOnFailure) support the manual transaction; without this

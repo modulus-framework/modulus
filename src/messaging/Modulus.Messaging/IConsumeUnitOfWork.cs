@@ -7,6 +7,17 @@ namespace Modulus.Messaging;
 /// </summary>
 public interface IConsumeUnitOfWork
 {
+    /// <summary>
+    /// Runs one whole attempt, Begin to Commit or Rollback. A store that needs the transaction to live inside something of its
+    /// own (EF Core's execution strategy) overrides this. It must run <paramref name="attempt"/> once: a retry is the bus's
+    /// decision, and gets a new scope.
+    /// </summary>
+    Task Execute(Func<Task> attempt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+        return attempt();
+    }
+
     Task Begin(CancellationToken cancellationToken);
 
     Task Commit(CancellationToken cancellationToken);

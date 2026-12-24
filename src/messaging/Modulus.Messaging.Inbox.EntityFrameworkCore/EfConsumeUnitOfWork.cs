@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -12,6 +13,33 @@ internal sealed class EfConsumeUnitOfWork<TContext>(TContext db) : IConsumeUnitO
     where TContext : DbContext
 {
     private IDbContextTransaction? _owned;
+
+    // A context that retries on failure (EnableRetryOnFailure, set by every Modulus relational provider) refuses a transaction
+    // opened outside its strategy. The attempt runs inside it, and its failure is kept from the strategy: replaying it here
+    // would rerun the consumer on the same scope, and the bus retries in a new one.
+    public async Task Execute(Func<Task> attempt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+        if (db.Database.CurrentTransaction is not null)
+        {
+            await attempt().ConfigureAwait(false);
+            return;
+        }
+
+        ExceptionDispatchInfo? failure = null;
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            try
+            {
+                await attempt().ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                failure = ExceptionDispatchInfo.Capture(exception);
+            }
+        }).ConfigureAwait(false);
+        failure?.Throw();
+    }
 
     public async Task Begin(CancellationToken cancellationToken)
     {
