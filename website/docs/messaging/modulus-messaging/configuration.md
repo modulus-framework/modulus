@@ -39,7 +39,7 @@ then a message, then a consumer or saga, then an endpoint, then the bus.
 | `CircuitBreaker` (`CircuitBreakerOptions`) | none | Opens after consecutive failures and tests with one trial message. See below. |
 | `TimeToLive` | none | Messages older than this go to `_skipped` unprocessed (RULE-08). |
 | `Priority` | none | Higher is taken first where the transport supports it. Not on RabbitMQ. |
-| `Ordered` | false | Strict send order per partition (`[PartitionKey]`, or the endpoint as one partition). |
+| `Ordered` | false | Strict send order per partition (`[PartitionKey]`, or the endpoint as one partition). After a delayed redelivery the order holds only on PostgreSQL; on RabbitMQ and in-memory, later messages of the partition run first. |
 | `ConcurrentMessageLimit` | 1 | Messages of the endpoint handled at once. Above 1 needs a concurrent transport (RabbitMQ, PostgreSQL, InMemory); otherwise startup fails. |
 | `SingleActiveConsumer` | false | RabbitMQ only: one active consumer across hosts. |
 | `RequireTenant` | false | A message with no company is parked with `no-tenant`. |

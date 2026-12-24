@@ -70,7 +70,7 @@ public sealed class ProductCreatedConsumer
 | **Idempotent producer** | Enabled exactly when `Acks` is `"all"`; weaker settings are at-most-once |
 | **Consumer groups** | Horizontal scaling (`EnableAutoCommit = false`, at-least-once) |
 | **Partitioning** | Order per key |
-| **Dead-letter topic** | Poison/malformed messages go to `{topic}.dlq` when `EnableDlq` (default on); otherwise committed past |
+| **Dead-letter topic** | Poison/malformed messages go to `{topic}.dlq` when `EnableDlq` (default on); otherwise committed past. If writing to the dead-letter topic fails, the offset is not committed and the message is tried again |
 | **Poison handling** | Failed offsets are seeked-back for genuine redelivery, up to `MaxDeliveryAttempts` |
 
 ## Topic Naming

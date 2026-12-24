@@ -19,6 +19,8 @@ This page is for the people who run a service that uses the bus.
 
 ## Parked messages
 
+On RabbitMQ, a delivery that cannot be settled, for example because a full `_error` queue refuses it, is held and tried again with a growing delay. It occupies one of the endpoint's concurrency slots until it succeeds, and the consumer can run again for it. Make room in the queue that refused it.
+
 1. **Look before you replay.** Open the `_error` queue for the endpoint and read the fault: the exception type, the message, and the attempt count. The `messaging.parked.messages` counter and the log line `Parked message ... in _error ... reason ...` name the same reason.
 2. **Fix the cause first.** A replay sends the messages back to the endpoint with their original message ids. A message that fails the same way is parked again.
 3. **Replay in batches.** The operator endpoint replays up to `limit` messages (default 100, at most 1000):

@@ -41,3 +41,7 @@ using var t = sp.EnterTenant(await sp.VerifyTenantAsync(tenantId, ct));
 ```
 
 An `AsyncLocal` set inside an `async` helper does not flow back to the caller, so enter the tenant in the same frame that does the work.
+
+:::warning Upgrading from 3.5.0 or earlier
+Up to 3.5.0, `Modulus.Sagas` did not restore the tenant or correlation id of a received message, so handlers ran with no company. On a multi-tenant app, check the data written by saga and Rebus-delivered handlers.
+:::
