@@ -6606,14 +6606,15 @@ unit tests on net10.0 and net11.0 (the one failing assembly, Cryptography, passe
 Messaging (including the transports, outbox and sagas), Quartz, Outbox, EF Core providers, OpenBao, S3, Google Cloud,
 Search, and Analytics (EF Core, ClickHouse, OpenLineage). The website build passes in CI.
 
+**Also verified later on 2026-12-24** (on `14d51abb`): the MongoDB test projects, `Modulus.Observability.Stack` and
+`Modulus.Analytics.Providers` (Debezium, Airflow, Superset) on net10.0 and net11.0; both CLI integration tests; and a
+short chaos run on net10.0 (30,000 messages, 18 worker kills, none lost, applied twice or parked).
+
 **Verification not run on the current code** (the machine ran out of memory and disk)
 
-- [ ] `Modulus.Analytics.Providers.Integration.Tests` (Airflow, Superset, Debezium), `Modulus.Observability.Stack` and the Docker-backed
-  tests of the three MongoDB test projects.
-- [ ] `Modulus.Messaging.Chaos.Tests` (about 90 minutes). The last recorded run is from 2026-11-16, before the
-  transport changes.
-- [ ] `Modulus.Cli.Integration.Tests`: generate apps from the packed framework and run their tests. CI runs them.
-- [ ] A live Debezium connector with Kafka, and live Doris, Airflow and Superset (see the analytics section).
+- [ ] The full `Modulus.Messaging.Chaos.Tests` run (1,000,000 messages, about 90 minutes). The last recorded one is from
+  2026-11-16, before the transport changes. A 200,000-message run was stopped for low memory, with no result.
+- [ ] Live Doris. The Airflow, Superset and Debezium tests above run those services in containers, not a deployment.
 - [ ] The AI platform's own conformance suite against a generated app, before the connector is activated.
 
 **Decisions**
