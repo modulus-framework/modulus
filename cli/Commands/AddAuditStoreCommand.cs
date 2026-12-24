@@ -66,14 +66,14 @@ internal sealed class AddAuditStoreCommand : Command<AddAuditStoreCommand.Settin
         if (File.Exists(development) && !File.ReadAllText(development).Contains("AnchorFile", StringComparison.Ordinal) && !Ux.DryRun)
             hints.Add($"appsettings.Development.json already has a Security section: add \"Audit\": {{ \"AnchorFile\": \"{AuditStoreWiring.DevelopmentAnchorFile}\" }} to it.");
 
-        AnsiConsole.MarkupLine("[green]✓[/] Audit store ({0})", Markup.Escape(provider));
+        Ux.Done("Audit store ({0})", Markup.Escape(provider));
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
-        AnsiConsole.MarkupLine("  [grey]Next: modulus migrate add InitialCreate --module Audit.[/]");
-        AnsiConsole.MarkupLine("  [grey]Production: set Security:Audit:AnchorFile (or register an IAuditAnchorSink) on storage the app's database role cannot reach, and make[/]");
-        AnsiConsole.MarkupLine("  [grey]modulus_security_audit append-only with SecurityAuditDatabaseScripts (run as the migration role).[/]");
+            Ux.Attention(hint);
+        Ux.Hint("[grey]Next: modulus migrate add InitialCreate --module Audit.[/]");
+        Ux.Hint("[grey]Production: set Security:Audit:AnchorFile (or register an IAuditAnchorSink) on storage the app's database role cannot reach, and make[/]");
+        Ux.Hint("[grey]modulus_security_audit append-only with SecurityAuditDatabaseScripts (run as the migration role).[/]");
         return 0;
     }
 
@@ -97,7 +97,7 @@ internal sealed class AddAuditStoreCommand : Command<AddAuditStoreCommand.Settin
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

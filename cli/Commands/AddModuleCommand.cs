@@ -113,14 +113,13 @@ internal sealed class AddModuleCommand : Command<AddModuleCommand.Settings>
         }
 
         AnsiConsole.WriteLine();
-        Ux.Success($"Module [cyan]{moduleName}[/] added and wired into [grey]{Path.GetFileName(slnx)}[/]");
+        Ux.Done("Module [cyan]{0}[/] added and wired into [grey]{1}[/]", Markup.Escape(moduleName), Markup.Escape(Path.GetFileName(slnx)));
         if (Ux.DryRun) Ux.Warning("Dry-run: nothing was actually written.");
-        AnsiConsole.MarkupLine("[grey]  →[/] Created 4 projects under [grey]{0}[/]", moduleNs);
-        AnsiConsole.MarkupLine("[grey]  →[/] Added Host → Infrastructure + Presentation ProjectReferences");
-        AnsiConsole.MarkupLine("[grey]  →[/] Registered {0}Module in Program.cs", moduleName);
-        AnsiConsole.MarkupLine("[grey]  →[/] Migration engine: {0}", migrationEngine);
-        AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine("[grey]Next:[/] modulus generate-crud Item --module {0}", moduleName);
+        Ux.Hint("Created the layer projects under [grey]{0}[/]", Markup.Escape(moduleNs));
+        Ux.Hint("Added the host's project references to Infrastructure and Presentation");
+        Ux.Hint("Registered {0}Module in Program.cs", Markup.Escape(moduleName));
+        Ux.Hint("Migration engine: {0}", Markup.Escape(migrationEngine));
+        Ux.NextSteps(($"modulus generate-crud Item --module {moduleName}", "add the first entity"));
 
         return 0;
     }

@@ -64,7 +64,7 @@ internal sealed class GenerateBffEndpointCommand : Command<GenerateBffEndpointCo
             var file = Path.Combine(bff.Directory, "Endpoints", $"{s.Name}Endpoints.cs");
             if (File.Exists(file))
             {
-                AnsiConsole.MarkupLine("  [yellow]•[/] [grey]src/Bff/{0}/Endpoints/{1}Endpoints.cs[/] [yellow](exists, skipped)[/]", bff.ProjectName, s.Name);
+                Ux.Hint("[yellow]•[/] [grey]src/Bff/{0}/Endpoints/{1}Endpoints.cs[/] [yellow](exists, skipped)[/]", bff.ProjectName, s.Name);
             }
             else
             {
@@ -75,9 +75,9 @@ internal sealed class GenerateBffEndpointCommand : Command<GenerateBffEndpointCo
             if (BffApiClients.EnsureEndpointMapped(bff, $"Map{s.Name}Endpoints"))
                 written.Add("Program.cs (updated)");
 
-            AnsiConsole.MarkupLine("[green]✓[/] [cyan]GET {0}[/] on the [cyan]{1}[/] BFF", route, bff.Client);
+            Ux.Done("[cyan]GET {0}[/] on the [cyan]{1}[/] BFF", route, bff.Client);
             foreach (var f in written)
-                AnsiConsole.MarkupLine("  [green]→[/] [grey]src/Bff/{0}/{1}[/]", bff.ProjectName, f);
+                Ux.Hint("[green]→[/] [grey]src/Bff/{0}/{1}[/]", bff.ProjectName, f);
         }
 
         return 0;

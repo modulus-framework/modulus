@@ -8,6 +8,7 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        UseUtf8Output();
         args = CommandCatalog.Normalize(args);
         var app = new CommandApp<DefaultCommand>();
         app.Configure(config =>
@@ -15,9 +16,22 @@ public static class Program
             config.SetApplicationName("modulus");
             config.SetApplicationVersion(CliInfo.Version);
             config.ValidateExamples();
+            // A mistyped option must fail, not be ignored ('--databse PostgreSQL' would otherwise create a SQLite app).
+            config.UseStrictParsing();
+            // A wrong command line reads like every other failure, and says where the right one is described.
+            config.SetExceptionHandler((ex, _) =>
+            {
+                if (ex is CommandAppException { Pretty: { } pretty })
+                    AnsiConsole.Write(pretty);
+                else
+                    Ux.Error(Markup.Escape(ex.Message));
+                AnsiConsole.MarkupLine("[grey]Run[/] modulus help [grey]for the commands, or[/] modulus help <command> [grey]for one command's options.[/]");
+                return -1;
+            });
 
             // ── Scaffolding ────────────────────────────────────────────
             config.AddCommand<Commands.NewAppCommand>("app")
+                .WithAlias("new")
                 .WithDescription("Create a new Modulus application with comprehensive interactive configuration.")
                 .WithExample("app", "MyCompany.MyApp")
                 .WithExample("app", "MyApp", "--database", "SqlServer")
@@ -143,6 +157,7 @@ public static class Program
 
             // ── Introspection ──────────────────────────────────────────
             config.AddCommand<Commands.ListCommand>("list")
+                .WithAlias("ls")
                 .WithDescription("List every business module in this app (provider, entities, migrations).")
                 .WithExample("list");
             config.AddCommand<Commands.DescribeCommand>("describe")
@@ -189,6 +204,19 @@ public static class Program
         var exitCode = app.Run(args);
         CliUpdateNotifier.Finish(updateCheck, args);
         return exitCode;
+    }
+
+    /// <summary>UTF-8 (no byte-order mark) so symbols and box lines are not garbled by the console's code page.</summary>
+    private static void UseUtf8Output()
+    {
+        try
+        {
+            Console.OutputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (IOException)
+        {
+            // No console to configure; the default encoding stays.
+        }
     }
 }
 

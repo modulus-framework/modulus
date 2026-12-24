@@ -102,14 +102,14 @@ internal sealed class AddTenantLifecycleCommand : Command<AddTenantLifecycleComm
         if (Directory.Exists(testsDir) && grantsAdmin)
             Write("tenantlifecycle/TenantLifecycleExportTests", model, Path.Combine(testsDir, "TenantLifecycleExportTests.cs"), written, app);
 
-        AnsiConsole.MarkupLine("[green]✓[/] Tenant data lifecycle added");
+        Ux.Done("Tenant data lifecycle added");
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
-        AnsiConsole.MarkupLine("  [grey]Set TenantLifecycle:ExportEncryptionKey (32 random bytes, base64) and TenantLifecycle:CertificateSigningKey (32+ bytes) in the environment or user secrets. Exports are refused until they are set.[/]");
+            Ux.Attention(hint);
+        Ux.Hint("[grey]Set TenantLifecycle:ExportEncryptionKey (32 random bytes, base64) and TenantLifecycle:CertificateSigningKey (32+ bytes) in the environment or user secrets. Exports are refused until they are set.[/]");
         if (!app.Modules.Any(m => m.Entities.Count > 0))
-            AnsiConsole.MarkupLine("  [grey]No module has entities yet, so the lifecycle has no tenant data to act on. Add entities with generate-crud, then run this command again.[/]");
+            Ux.Hint("[grey]No module has entities yet, so the lifecycle has no tenant data to act on. Add entities with generate-crud, then run this command again.[/]");
         return 0;
     }
 
@@ -199,7 +199,7 @@ internal sealed class AddTenantLifecycleCommand : Command<AddTenantLifecycleComm
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

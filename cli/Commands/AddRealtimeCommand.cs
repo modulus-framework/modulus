@@ -88,22 +88,22 @@ internal sealed class AddRealtimeCommand : Command<AddRealtimeCommand.Settings>
             }
         }
 
-        AnsiConsole.MarkupLine("[green]✓[/] Realtime with {0} event(s)", events.Count);
+        Ux.Done("Realtime with {0} event(s)", events.Count);
         foreach (var e in events)
         {
-            AnsiConsole.MarkupLine("  [cyan]{0}[/] [grey]→ {1}[/]", Markup.Escape(e.Event.Name),
+            Ux.Hint("[cyan]{0}[/] [grey]→ {1}[/]", Markup.Escape(e.Event.Name),
                 Markup.Escape(e.Permission is null ? "everyone in the tenant" : $"holders of {e.Permission}"));
         }
 
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
+            Ux.Attention(hint);
         if (events.Count == 0)
-            AnsiConsole.MarkupLine("  [yellow]![/] No [[IntegrationEventName]] event found: push app messages with IRealtimePublisher, or declare an event and run modulus add-realtime again.");
-        AnsiConsole.MarkupLine("  [grey]An event reaches clients once a module publishes it (IModuleBus, or the outbox); IRealtimePublisher pushes anything else.[/]");
-        AnsiConsole.MarkupLine("  [grey]Browser: new EventSource(\"/realtime/events\") through the web BFF (same origin, session cookie); listen with addEventListener(\"<event name>\", ...).[/]");
-        AnsiConsole.MarkupLine("  [grey]More than one API replica: add Modulus.Realtime.Redis and builder.Services.AddRedisRealtimeBackplane(builder.Configuration).[/]");
+            Ux.Hint("[yellow]![/] No [[IntegrationEventName]] event found: push app messages with IRealtimePublisher, or declare an event and run modulus add-realtime again.");
+        Ux.Hint("[grey]An event reaches clients once a module publishes it (IModuleBus, or the outbox); IRealtimePublisher pushes anything else.[/]");
+        Ux.Hint("[grey]Browser: new EventSource(\"/realtime/events\") through the web BFF (same origin, session cookie); listen with addEventListener(\"<event name>\", ...).[/]");
+        Ux.Hint("[grey]More than one API replica: add Modulus.Realtime.Redis and builder.Services.AddRedisRealtimeBackplane(builder.Configuration).[/]");
         return 0;
     }
 
@@ -129,7 +129,7 @@ internal sealed class AddRealtimeCommand : Command<AddRealtimeCommand.Settings>
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

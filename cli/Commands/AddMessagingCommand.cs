@@ -45,9 +45,9 @@ internal sealed class AddMessagingCommand : Command<AddMessagingCommand.Settings
         Edit(Path.Combine(apiDir, "appsettings.json"), t => MessagingWiring.EnsureSettings(t, transport, app.RootNamespace, development: false), written, app);
         Edit(Path.Combine(apiDir, "appsettings.Development.json"), t => MessagingWiring.EnsureSettings(t, transport, app.RootNamespace, development: true), written, app);
 
-        AnsiConsole.MarkupLine("[green]✓[/] Messaging over {0}", Markup.Escape(transport));
+        Ux.Done("Messaging over {0}", Markup.Escape(transport));
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
 
         if (transport == MessagingWiring.PostgreSql)
         {
@@ -61,7 +61,7 @@ internal sealed class AddMessagingCommand : Command<AddMessagingCommand.Settings
             hints.Add("The in-memory bus loses messages on exit: switch to postgresql or rabbitmq before production.");
 
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
+            Ux.Attention(hint);
         return 0;
     }
 

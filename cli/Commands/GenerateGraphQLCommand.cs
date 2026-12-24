@@ -95,14 +95,14 @@ internal sealed partial class GenerateGraphQLCommand : Command<GenerateGraphQLCo
             }
         }
 
-        AnsiConsole.MarkupLine("[green]✓[/] [cyan]{0}[/] over GraphQL in the [cyan]{1}[/] module", s.Entity, module.Name);
+        Ux.Done("[cyan]{0}[/] over GraphQL in the [cyan]{1}[/] module", s.Entity, module.Name);
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
+            Ux.Attention(hint);
         if (bffs.Count > 0)
-            AnsiConsole.MarkupLine("  [grey]Through a BFF: POST /graphql on the BFF (the web BFF also needs the X-CSRF: 1 header, like its other proxied calls).[/]");
-        AnsiConsole.MarkupLine("  [grey]Development: POST /graphql with a bearer token; GraphiQL at /graphql/ui (add the Authorization header in its header editor).[/]");
+            Ux.Hint("[grey]Through a BFF: POST /graphql on the BFF (the web BFF also needs the X-CSRF: 1 header, like its other proxied calls).[/]");
+        Ux.Hint("[grey]Development: POST /graphql with a bearer token; GraphiQL at /graphql/ui (add the Authorization header in its header editor).[/]");
         return 0;
     }
 
@@ -144,7 +144,7 @@ internal sealed partial class GenerateGraphQLCommand : Command<GenerateGraphQLCo
     {
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

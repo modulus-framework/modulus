@@ -24,7 +24,7 @@ internal static class CommandRunner
             UnauthorizedAccessException or
             DirectoryNotFoundException)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(ex.Message));
+            Ux.Error(Markup.Escape(ex.Message));
             return Report(1, ex.Message);
         }
     }
@@ -54,11 +54,15 @@ internal static class CommandRunner
             UnauthorizedAccessException or
             DirectoryNotFoundException)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(ex.Message));
+            Ux.Error(Markup.Escape(ex.Message));
             return Report(1, ex.Message);
         }
 
-        AnsiConsole.MarkupLine("[red]Unexpected error:[/] {0}", Markup.Escape(ex.Message));
+        Ux.Error("Unexpected error: " + Markup.Escape(ex.Message));
+        if (Ux.Verbose)
+            AnsiConsole.WriteLine(ex.ToString());
+        else
+            Ux.Hint("[grey]Run the command again with --verbose for the details.[/]");
         return Report(1, ex.Message);
     }
 

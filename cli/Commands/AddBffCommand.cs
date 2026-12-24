@@ -105,22 +105,22 @@ internal sealed class AddBffCommand : Command<AddBffCommand.Settings>
         SolutionHelper.AddProject(app.SolutionPath, projects[0]);
 
         Ux.Success($"Added the [cyan]{client}[/] BFF at [grey]src/Bff/{model.ProjectName}[/] (http://localhost:{model.Port}).");
-        AnsiConsole.MarkupLine("[yellow]Next:[/]");
+        AnsiConsole.MarkupLine("[bold]Next steps[/]");
         if (auth == "openiddict")
         {
-            AnsiConsole.MarkupLine("  Register its client with the API's token server (API appsettings.json, [grey]Identity[/] section):");
+            Ux.Hint("Register its client with the API's token server (API appsettings.json, [grey]Identity[/] section):");
             AnsiConsole.WriteLine($"    \"Seed\": {{ \"Clients\": {{ \"{client}\": {{ \"ClientId\": \"{model.ClientId}\", \"ClientSecret\": \"\" }} }} }}");
             if (client != "web")
                 AnsiConsole.WriteLine("    \"EncryptAccessTokens\": false   // the BFF validates JWT access tokens against the JWKS");
             if (client == "partner")
             {
                 AnsiConsole.WriteLine("    \"AllowClientCredentialsFlow\": true");
-                AnsiConsole.MarkupLine("  and set [grey]Identity:Seed:Clients:partner:ClientSecret[/] with dotnet user-secrets or an environment variable.");
+                Ux.Hint("and set [grey]Identity:Seed:Clients:partner:ClientSecret[/] with dotnet user-secrets or an environment variable.");
             }
         }
         else
         {
-            AnsiConsole.MarkupLine($"  Register client [cyan]{model.ClientId}[/] at your auth server and set [grey]Bff:Authority[/] in the BFF's appsettings.json.");
+            Ux.Hint($"Register client [cyan]{model.ClientId}[/] at your auth server and set [grey]Bff:Authority[/] in the BFF's appsettings.json.");
         }
 
         return 0;

@@ -88,12 +88,12 @@ internal sealed class GenerateCommandCommand : Command<GenerateCommandCommand.Se
         }
 
         // ── Summary ───────────────────────────────────────────────
-        AnsiConsole.MarkupLine("[green]✓[/] Generated command [cyan]{0}[/] in [grey]{1}[/]",
+        Ux.Done("Generated command [cyan]{0}[/] in [grey]{1}[/]",
             featureName, module.Name);
         foreach (var f in generated)
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", f);
+            Ux.FileLine(f);
         foreach (var f in skipped)
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", f);
+            Ux.Skipped(f);
 
         return 0;
     }

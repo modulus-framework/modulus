@@ -59,13 +59,13 @@ internal sealed class AddAnalyticsCommand : Command<AddAnalyticsCommand.Settings
         hints.Add("Delivery is inline until the durable queue is wired (AddModulusAnalyticsStore<TContext>, with the module's DbContext).");
         hints.Add("Production: set Analytics:ClickHouse:ConnectionString from a secret store (the file has the placeholder only).");
 
-        AnsiConsole.MarkupLine("[green]✓[/] Analytics (ClickHouse sink, OpenLineage off)");
+        Ux.Done("Analytics (ClickHouse sink, OpenLineage off)");
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
+            Ux.Attention(hint);
         if (!s.NoCompose)
-            AnsiConsole.MarkupLine("  [grey]Development: docker compose -f {0} up -d (ClickHouse on 8123, RabbitMQ on 5672).[/]", Markup.Escape(AnalyticsWiring.ComposeFile));
+            Ux.Hint("[grey]Development: docker compose -f {0} up -d (ClickHouse on 8123, RabbitMQ on 5672).[/]", Markup.Escape(AnalyticsWiring.ComposeFile));
         return 0;
     }
 
@@ -74,7 +74,7 @@ internal sealed class AddAnalyticsCommand : Command<AddAnalyticsCommand.Settings
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

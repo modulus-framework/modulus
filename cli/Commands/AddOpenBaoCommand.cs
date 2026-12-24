@@ -78,15 +78,15 @@ internal sealed class AddOpenBaoCommand : Command<AddOpenBaoCommand.Settings>
         if (s.TenantDatabases && !ApiHostFiles.ReadAll(app.ProgramCsPath).Contains("AddEfCoreTenantStore(", StringComparison.Ordinal))
             hints.Add("--tenant-databases needs the EF tenant store (AddEfCoreTenantStore). Generate the app with --multi-tenancy, or add it before the secrets.");
 
-        AnsiConsole.MarkupLine("[green]✓[/] OpenBao secrets ({0} login{1})", Markup.Escape(auth), s.TenantDatabases ? ", tenant databases" : string.Empty);
+        Ux.Done("OpenBao secrets ({0} login{1})", Markup.Escape(auth), s.TenantDatabases ? ", tenant databases" : string.Empty);
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
-        AnsiConsole.MarkupLine("  [grey]Development: docker compose -f docker-compose.openbao.yml up -d, then BAO_TOKEN=dev-root deploy/openbao/bootstrap-dev.sh,[/]");
-        AnsiConsole.MarkupLine("  [grey]and write the AppRole ids to {0} and {1} (both are git-ignored).[/]",
+            Ux.Attention(hint);
+        Ux.Hint("[grey]Development: docker compose -f docker-compose.openbao.yml up -d, then BAO_TOKEN=dev-root deploy/openbao/bootstrap-dev.sh,[/]");
+        Ux.Hint("[grey]and write the AppRole ids to {0} and {1} (both are git-ignored).[/]",
             Markup.Escape(OpenBaoWiring.DevelopmentRoleIdFile), Markup.Escape(OpenBaoWiring.DevelopmentSecretIdFile));
-        AnsiConsole.MarkupLine("  [grey]Production: replace the placeholder address and mount, and apply the policies in deploy/openbao with the runtime role.[/]");
+        Ux.Hint("[grey]Production: replace the placeholder address and mount, and apply the policies in deploy/openbao with the runtime role.[/]");
         return 0;
     }
 
@@ -98,7 +98,7 @@ internal sealed class AddOpenBaoCommand : Command<AddOpenBaoCommand.Settings>
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

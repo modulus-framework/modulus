@@ -69,7 +69,8 @@ internal static class CommandCatalog
     /// <summary>Writes the usage and the command list (<c>modulus</c>, <c>modulus help</c>).</summary>
     public static void WriteHelp()
     {
-        AnsiConsole.MarkupLine($"[cyan]{Markup.Escape(CliInfo.Header)}[/]");
+        AnsiConsole.MarkupLine($"[bold cyan]{Markup.Escape(CliInfo.Header)}[/]");
+        AnsiConsole.MarkupLine("[grey]The modular-monolith and microservices framework for .NET[/]");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[yellow]Usage:[/]");
         AnsiConsole.WriteLine();
@@ -84,7 +85,7 @@ internal static class CommandCatalog
         foreach (var group in Groups)
         {
             grid.AddEmptyRow();
-            grid.AddRow($"[grey]{Markup.Escape(group.Title)}[/]", "");
+            grid.AddRow($"[bold]{Markup.Escape(group.Title)}[/]", "");
             foreach (var command in group.Commands)
             {
                 var arguments = command.Arguments.Length > 0 ? " " + command.Arguments : "";
@@ -102,6 +103,19 @@ internal static class CommandCatalog
         AnsiConsole.MarkupLine("    [green]-v, --verbose[/]     Detailed output");
         AnsiConsole.MarkupLine("    [green]-q, --quiet[/]       Only errors and the summary");
         AnsiConsole.MarkupLine("    [green]--json[/]            One JSON document for tools");
+        AnsiConsole.MarkupLine("    [green]-h, --help[/]        A command's options and examples");
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[yellow]Without a command:[/]");
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("    [green]-v, -V, --version[/] CLI, framework and .NET versions");
+        AnsiConsole.MarkupLine("    [green]-h, --help[/]        This list");
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[yellow]Aliases:[/] [green]new[/] = app, [green]ls[/] = list");
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[yellow]Get started:[/]");
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("    modulus [green]app[/] MyApp       [grey]create an application (asks for the options)[/]");
+        AnsiConsole.MarkupLine("    modulus [green]doctor[/]          [grey]check your SDK, tools and app[/]");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("For detailed help on a command, type [green]modulus help <command>[/]");
         AnsiConsole.WriteLine();

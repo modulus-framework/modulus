@@ -109,17 +109,17 @@ internal sealed class AddWebhooksCommand : Command<AddWebhooksCommand.Settings>
             Write("webhooks/WebhookTests", model, Path.Combine(testsDir, "WebhookTests.cs"), written, app);
         }
 
-        AnsiConsole.MarkupLine("[green]✓[/] Webhooks with {0} event(s)", events.Count);
+        Ux.Done("Webhooks with {0} event(s)", events.Count);
         foreach (var e in events)
-            AnsiConsole.MarkupLine("  [cyan]{0}[/] [grey]({1})[/]", Markup.Escape(e.Name), Markup.Escape(e.TypeName));
+            Ux.Hint("[cyan]{0}[/] [grey]({1})[/]", Markup.Escape(e.Name), Markup.Escape(e.TypeName));
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
+            Ux.Attention(hint);
         if (events.Count == 0)
-            AnsiConsole.MarkupLine("  [yellow]![/] No [[IntegrationEventName]] event found: declare one in a module's IntegrationEvents project and run modulus add-webhooks again.");
-        AnsiConsole.MarkupLine("  [grey]An event reaches subscribers once a module publishes it (IModuleBus, or the outbox). Manage subscriptions at /api/webhooks.[/]");
-        AnsiConsole.MarkupLine("  [grey]Signing secrets are encrypted with ASP.NET Data Protection: persist and share its key ring in production.[/]");
+            Ux.Hint("[yellow]![/] No [[IntegrationEventName]] event found: declare one in a module's IntegrationEvents project and run modulus add-webhooks again.");
+        Ux.Hint("[grey]An event reaches subscribers once a module publishes it (IModuleBus, or the outbox). Manage subscriptions at /api/webhooks.[/]");
+        Ux.Hint("[grey]Signing secrets are encrypted with ASP.NET Data Protection: persist and share its key ring in production.[/]");
         return 0;
     }
 
@@ -169,7 +169,7 @@ internal sealed class AddWebhooksCommand : Command<AddWebhooksCommand.Settings>
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

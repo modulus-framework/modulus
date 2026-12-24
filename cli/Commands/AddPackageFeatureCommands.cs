@@ -33,13 +33,13 @@ internal static class FeaturePackageInstaller
         Edit(Path.Combine(apiDir, "appsettings.Development.json"), t => FeaturePackageWiring.EnsureSettings(t, feature, development: true), written, app);
 
         if (written.Count == 0)
-            AnsiConsole.MarkupLine("[yellow]•[/] {0} is already wired in this app. Nothing to add.", Markup.Escape(feature.Title));
+            Ux.Done("{0} is already wired in this app. Nothing to add.", Markup.Escape(feature.Title));
         else
-            AnsiConsole.MarkupLine("[green]✓[/] {0}", Markup.Escape(feature.Title));
+            Ux.Done("{0}", Markup.Escape(feature.Title));
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         foreach (var hint in feature.Hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
+            Ux.Attention(hint);
         return 0;
     }
 

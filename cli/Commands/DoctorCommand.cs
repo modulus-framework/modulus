@@ -31,8 +31,7 @@ internal sealed class DoctorCommand : Command<DoctorCommand.Settings>
         {
             var start = Path.GetFullPath(s.Output ?? "./");
 
-            AnsiConsole.Write(new Rule("[cyan]Modulus doctor[/]") { Border = BoxBorder.Rounded });
-            AnsiConsole.WriteLine();
+            Ux.Title("Modulus doctor", "environment and app health");
 
             var checks = new List<CheckResult>();
 
@@ -148,7 +147,8 @@ internal sealed class DoctorCommand : Command<DoctorCommand.Settings>
     private static int Report(List<CheckResult> checks)
     {
         var table = new Table()
-            .Border(TableBorder.Minimal)
+            .Border(TableBorder.Rounded)
+            .BorderColor(Color.Grey)
             .AddColumn("[grey]Check[/]")
             .AddColumn("[grey]Status[/]")
             .AddColumn("[grey]Detail[/]");

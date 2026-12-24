@@ -135,14 +135,14 @@ internal sealed partial class GenerateGrpcCommand : Command<GenerateGrpcCommand.
             }
         }
 
-        AnsiConsole.MarkupLine("[green]✓[/] [cyan]{0}Service[/] over gRPC in the [cyan]{1}[/] module", s.Entity, module.Name);
+        Ux.Done("[cyan]{0}Service[/] over gRPC in the [cyan]{1}[/] module", s.Entity, module.Name);
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
+            Ux.Attention(hint);
         if (bffs.Count > 0)
-            AnsiConsole.MarkupLine("  [grey]Inject {0}Service.{0}ServiceClient into a BFF endpoint; it carries the caller's token like the HTTP clients.[/]", s.Entity);
-        AnsiConsole.MarkupLine("  [grey]Development: gRPC listens on http://localhost:{0} (HTTP/2 only); grpcurl -plaintext localhost:{0} list[/]", grpcPort);
+            Ux.Hint("[grey]Inject {0}Service.{0}ServiceClient into a BFF endpoint; it carries the caller's token like the HTTP clients.[/]", s.Entity);
+        Ux.Hint("[grey]Development: gRPC listens on http://localhost:{0} (HTTP/2 only); grpcurl -plaintext localhost:{0} list[/]", grpcPort);
         return 0;
     }
 
@@ -228,7 +228,7 @@ internal sealed partial class GenerateGrpcCommand : Command<GenerateGrpcCommand.
     {
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

@@ -43,8 +43,7 @@ internal sealed class UpdateCommand : Command<UpdateCommand.Settings>
                 return 1;
             }
 
-            AnsiConsole.Write(new Rule("[cyan]Modulus update[/]") { Border = BoxBorder.Rounded });
-            AnsiConsole.WriteLine();
+            Ux.Title("Modulus update", "bring packages up to date");
 
             if (Ux.DryRun)
                 Ux.Warning("DRY-RUN mode — no files will be modified.");

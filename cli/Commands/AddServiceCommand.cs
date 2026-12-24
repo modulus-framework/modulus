@@ -34,7 +34,7 @@ internal sealed partial class AddServiceCommand : Command<AddServiceCommand.Sett
         {
             var path = Add(Environment.CurrentDirectory, s.Name, explicitAddress: null);
             Ux.Success($"Added service [cyan]{Markup.Escape(ToServiceName(s.Name))}[/] at [grey]{Markup.Escape(path)}[/]");
-            AnsiConsole.MarkupLine("  [grey]Add entities inside it:[/] cd {0} && modulus generate-crud <Entity> --module {1}",
+            Ux.Hint("[grey]Add entities inside it:[/] cd {0} && modulus generate-crud <Entity> --module {1}",
                 Markup.Escape(Path.GetRelativePath(Environment.CurrentDirectory, path)), Markup.Escape(ToServiceName(s.Name)));
             return 0;
         });

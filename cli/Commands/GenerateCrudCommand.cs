@@ -16,6 +16,13 @@ internal sealed class GenerateCrudCommand : Command<GenerateCrudCommand.Settings
 {
     internal sealed class Settings : ModulusSettings
     {
+        // Removed in 3.2.0; declared (hidden) so asking for a UI says why instead of "unknown option".
+        [CommandOption("--kind <KIND>", IsHidden = true)]
+        public string? Kind { get; init; }
+
+        [CommandOption("--ui-engine <ENGINE>", IsHidden = true)]
+        public string? UiEngine { get; init; }
+
         [Description("Entity name (e.g. Product, Order). Omit to be prompted.")]
         [CommandArgument(0, "[entity]")]
         public string? Entity { get; init; }
@@ -42,6 +49,7 @@ internal sealed class GenerateCrudCommand : Command<GenerateCrudCommand.Settings
     private int ExecuteCore(CommandContext ctx, Settings s)
     {
         NewAppCommand.RefuseRetiredOptions(ctx?.Remaining.Parsed);
+        NewAppCommand.RefuseRetiredOptions(NewAppCommand.RetiredOptions(s.Kind, s.UiEngine));
 
         var entity = !string.IsNullOrWhiteSpace(s.Entity)
             ? CodeGen.ValidateIdentifier(s.Entity, "Entity")
@@ -216,24 +224,24 @@ internal sealed class GenerateCrudCommand : Command<GenerateCrudCommand.Settings
         }
 
         // ── Summary ───────────────────────────────────────────────
-        AnsiConsole.MarkupLine("[green]✓[/] Generated CRUD for [cyan]{0}[/] in [grey]{1}[/]",
+        Ux.Done("Generated CRUD for [cyan]{0}[/] in [grey]{1}[/]",
             entity, module.Name);
         foreach (var f in generated)
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", f);
+            Ux.FileLine(f);
         foreach (var f in skipped)
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", f);
+            Ux.Skipped(f);
 
-        AnsiConsole.MarkupLine("[grey]  The DbSet + using were auto-wired into {0}DbContext.cs.[/]",
+        Ux.Hint("[grey]The DbSet + using were auto-wired into {0}DbContext.cs.[/]",
             module.Name);
 
         // dbsh modules: the EF model changed, but the schema is SQL-first —
         // remind the developer to author a migration for it.
         if (MigrateSupport.IsDbshModule(infraDir))
         {
-            AnsiConsole.MarkupLine(
+            Ux.Hint(
                 "[yellow]![/] {0} uses dbsh (SQL-first schema) — author a migration for {1}:",
                 module.Name, entity);
-            AnsiConsole.MarkupLine(
+            Ux.Hint(
                 "[grey]    modulus migrate add Add{0} --module {1}  # then write the SQL under Database/Migrations/{1}/[/]",
                 entity, module.Name);
         }
@@ -294,11 +302,11 @@ internal sealed class GenerateCrudCommand : Command<GenerateCrudCommand.Settings
             UpdateExisting(ApiHostFiles.FileWith(host.ProgramCs, "builder.Services.AddPermissionGrants("), host.ApiDir, generated,
                 t => AiWiring.EnsureIndexerGrant(t, permission));
         else
-            AnsiConsole.MarkupLine("[yellow]![/] The host declares no permissions: the AI queries check none in the mediator, so any platform user the connector resolves may run them. Grant the indexing role ({0}) read access yourself.", AiWiring.IndexerRole);
+            Ux.Hint("[yellow]![/] The host declares no permissions: the AI queries check none in the mediator, so any platform user the connector resolves may run them. Grant the indexing role ({0}) read access yourself.", AiWiring.IndexerRole);
 
         if (!AiWiring.HasConnector(program))
         {
-            AnsiConsole.MarkupLine("[yellow]![/] The host does not run the AI connector yet: run [cyan]modulus add-ai[/] (the attributes do nothing until then).");
+            Ux.Hint("[yellow]![/] The host does not run the AI connector yet: run [cyan]modulus add-ai[/] (the attributes do nothing until then).");
             return;
         }
 

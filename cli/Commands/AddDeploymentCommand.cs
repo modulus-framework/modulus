@@ -116,13 +116,13 @@ internal sealed class AddDeploymentCommand : Command<AddDeploymentCommand.Settin
 
         Edit(Path.Combine(root, ".gitignore"), t => EnsureIgnored(t, ".env", "deploy/certs/"), written, app);
 
-        AnsiConsole.MarkupLine("[green]✓[/] Deployment files for {0} on {1}", Markup.Escape(app.RootNamespace), Markup.Escape(host));
+        Ux.Done("Deployment files for {0} on {1}", Markup.Escape(app.RootNamespace), Markup.Escape(host));
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         // Production refuses to create a schema without migrations: an app generated without any fails at its first start.
         if (!Directory.Exists(Path.Combine(root, "src")) || !Directory.EnumerateDirectories(Path.Combine(root, "src"), "Migrations", SearchOption.AllDirectories).Any())
-            AnsiConsole.MarkupLine("  [yellow]![/] [grey]No EF Core migrations found. Run modulus migrate add InitialCreate and commit them before the first production start.[/]");
-        AnsiConsole.MarkupLine("  [grey]Next: copy .env.example to .env, put the PFX files in deploy/certs, then docker compose up -d --build.[/]");
+            Ux.Hint("[yellow]![/] [grey]No EF Core migrations found. Run modulus migrate add InitialCreate and commit them before the first production start.[/]");
+        Ux.Hint("[grey]Next: copy .env.example to .env, put the PFX files in deploy/certs, then docker compose up -d --build.[/]");
         return 0;
     }
 
@@ -140,7 +140,7 @@ internal sealed class AddDeploymentCommand : Command<AddDeploymentCommand.Settin
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

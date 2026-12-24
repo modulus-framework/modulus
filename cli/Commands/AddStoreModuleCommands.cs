@@ -90,12 +90,12 @@ internal static class StoreModuleInstaller
         var connection = DbProviderInfo.ConnectionString(provider, spec.Key, DbProviderInfo.ScopeOf(app.SolutionDir));
         Edit(Path.Combine(apiDir, "appsettings.json"), t => EnsureConnection(t, spec.Key, connection), written, app);
 
-        AnsiConsole.MarkupLine("[green]✓[/] {0}", Markup.Escape(spec.Title));
+        Ux.Done("{0}", Markup.Escape(spec.Title));
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
-        AnsiConsole.MarkupLine("  [yellow]![/] Author its schema: modulus migrate add InitialCreate --module {0}", Markup.Escape(spec.Key));
+            Ux.FileLine(f);
+        Ux.Hint("[yellow]![/] Author its schema: modulus migrate add InitialCreate --module {0}", Markup.Escape(spec.Key));
         foreach (var hint in spec.Hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
+            Ux.Attention(hint);
         return 0;
     }
 
@@ -149,7 +149,7 @@ internal static class StoreModuleInstaller
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

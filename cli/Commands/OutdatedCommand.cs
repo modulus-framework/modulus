@@ -39,8 +39,7 @@ internal sealed class OutdatedCommand : Command<OutdatedCommand.Settings>
                 return 1;
             }
 
-            AnsiConsole.Write(new Rule("[cyan]Modulus outdated[/]") { Border = BoxBorder.Rounded });
-            AnsiConsole.WriteLine();
+            Ux.Title("Modulus outdated", "packages with a newer version");
 
             // 1. The versions the app names, in any of its files.
             var currentVersions = ProjectFileService.ReadVersions(inventory.SolutionDir);

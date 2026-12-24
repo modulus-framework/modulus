@@ -83,17 +83,17 @@ internal sealed class AddAiCommand : Command<AddAiCommand.Settings>
             Write("ai/AiConformanceTests", model, Path.Combine(testsDir, "AiConformanceTests.cs"), written, app);
         }
 
-        AnsiConsole.MarkupLine("[green]✓[/] AI connector ([grey]/_ai/connector/*[/])");
+        Ux.Done("AI connector ([grey]/_ai/connector/*[/])");
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         if (!AiWiring.HasIdentityUsers(program))
-            AnsiConsole.MarkupLine("  [yellow]![/] No local accounts: register an IAiConnectorUserResolver (ai.UseUserResolver<T>()), or every user call is refused.");
-        AnsiConsole.MarkupLine("  [grey]Expose data: modulus generate-crud <Entity> --ai (capabilities, record lookups, the index).[/]");
-        AnsiConsole.MarkupLine("  [grey]Register the app with the platform, then set Ai:Connector:Instances, Platform:Issuer/JwksUrl/BaseUrl and the hash of the platform's key[/]");
-        AnsiConsole.MarkupLine("  [grey](AiApiKeys.Hash); the platform's own key for revocations (Ai:Connector:Platform:ApiKey) goes in user secrets or a vault.[/]");
+            Ux.Hint("[yellow]![/] No local accounts: register an IAiConnectorUserResolver (ai.UseUserResolver<T>()), or every user call is refused.");
+        Ux.Hint("[grey]Expose data: modulus generate-crud <Entity> --ai (capabilities, record lookups, the index).[/]");
+        Ux.Hint("[grey]Register the app with the platform, then set Ai:Connector:Instances, Platform:Issuer/JwksUrl/BaseUrl and the hash of the platform's key[/]");
+        Ux.Hint("[grey](AiApiKeys.Hash); the platform's own key for revocations (Ai:Connector:Platform:ApiKey) goes in user secrets or a vault.[/]");
         if (!migrate)
         {
-            AnsiConsole.MarkupLine("  [grey]The ai_changes journal is a new table in every module database: modulus add-ai --migrate (or migrate add AddAiChanges).[/]");
+            Ux.Hint("[grey]The ai_changes journal is a new table in every module database: modulus add-ai --migrate (or migrate add AddAiChanges).[/]");
             return 0;
         }
 
@@ -125,7 +125,7 @@ internal sealed class AddAiCommand : Command<AddAiCommand.Settings>
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

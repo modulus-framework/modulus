@@ -100,11 +100,10 @@ internal sealed class NewModuleCommand : Command<NewModuleCommand.Settings>
         }
 
         AnsiConsole.WriteLine();
-        Ux.Success($"Created layered module [cyan]{moduleName}[/] at [grey]{projectDir}[/]");
+        Ux.Done("Created layered module [cyan]{0}[/] at [grey]{1}[/]", Markup.Escape(moduleName), Markup.Escape(projectDir));
         if (Ux.DryRun) Ux.Warning("Dry-run: nothing was actually written.");
-        AnsiConsole.MarkupLine("[grey]  →[/] Migration engine: {0}", migrationEngine);
-        AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine("[grey]Tip:[/] modulus generate-crud Item --module {0}", moduleName);
+        Ux.Hint("Migration engine: {0}", Markup.Escape(migrationEngine));
+        Ux.NextSteps(($"modulus generate-crud Item --module {moduleName}", "add the first entity"));
 
         return 0;
     }

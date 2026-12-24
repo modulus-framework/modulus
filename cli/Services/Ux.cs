@@ -96,32 +96,148 @@ internal static class Ux
     public static bool IsInteractive => !Json && !Console.IsInputRedirected;
 
     // ── Output ────────────────────────────────────────────────────────
+    // One vocabulary for every command: a title, a result headline, the files it touched, warnings, notes and next steps.
+    // Arguments named "markup" are Spectre markup (escape user values); "message" and "path" arguments are plain or
+    // pre-escaped text as noted. --quiet keeps errors and the result headline only.
+
+    /// <summary>A symbol the console can draw, or its ASCII stand-in on a legacy code page.</summary>
+    private static string Symbol(string unicode, string ascii)
+        => AnsiConsole.Profile.Capabilities.Unicode ? unicode : ascii;
+
     public static void Info(string message, string? detail = null)
     {
         if (Quiet) return;
         if (detail is null)
-            AnsiConsole.MarkupLine("[grey]>[/] {0}", message);
+            AnsiConsole.MarkupLine($"[grey]>[/] {message}");
         else
-            AnsiConsole.MarkupLine("[grey]>[/] {0} [grey]{1}[/]", message, detail);
+            AnsiConsole.MarkupLine($"[grey]>[/] {message} [grey]{detail}[/]");
     }
 
     public static void Success(string message, string? detail = null)
     {
         if (Quiet) return;
-        if (detail is null)
-            AnsiConsole.MarkupLine("[green]✓[/] {0}", message);
-        else
-            AnsiConsole.MarkupLine("[green]✓[/] {0} [grey]{1}[/]", message, detail);
+        var suffix = detail is null ? "" : $" [grey]{detail}[/]";
+        AnsiConsole.MarkupLine($"[green]{Symbol("✓", "OK")}[/] {message}{suffix}");
     }
 
     public static void Warning(string message)
     {
         if (Quiet) return;
-        AnsiConsole.MarkupLine("[yellow]![/] {0}", message);
+        AnsiConsole.MarkupLine($"[yellow]![/] {message}");
     }
 
     public static void Error(string message)
-        => AnsiConsole.MarkupLine("[red]✗[/] {0}", message);
+        => AnsiConsole.MarkupLine($"[red]{Symbol("✗", "x")}[/] {message}");
+
+    /// <summary>The banner of a command that reports rather than creates (<c>doctor</c>, <c>outdated</c>, ...).</summary>
+    public static void Title(string title, string subtitle)
+    {
+        if (Quiet) return;
+        AnsiConsole.Write(new Rule($"[bold cyan]{Markup.Escape(title)}[/] [grey]{Markup.Escape(subtitle)}[/]")
+        {
+            Justification = Justify.Left,
+            Style = Style.Parse("grey"),
+        });
+        AnsiConsole.WriteLine();
+    }
+
+    /// <summary>The result of a command: always shown, also under <c>--quiet</c>.</summary>
+    public static void Done(string markup, params object[] args)
+    {
+        if (s_nested) return;
+        Write($"[green]{Symbol("✓", "OK")}[/] [bold]" + markup + "[/]", args);
+    }
+
+    private static bool s_nested;
+
+    /// <summary>Runs a command as a step of another one: the outer command reports the result, so this one prints nothing.</summary>
+    public static void Silently(Action action)
+    {
+        var quiet = Quiet;
+        Quiet = s_nested = true;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            Quiet = quiet;
+            s_nested = false;
+        }
+    }
+
+    /// <summary>A file (relative path, plain text) the command created or updated, labelled with which of the two.</summary>
+    public static void FileLine(string path)
+    {
+        if (Quiet) return;
+        // Some callers add what happened: "Shop.Api.csproj (updated)".
+        var bracket = path.IndexOf(" (", StringComparison.Ordinal);
+        var note = bracket < 0 ? "" : path[bracket..];
+        var file = bracket < 0 ? path : path[..bracket];
+        var suffix = "/" + file.Replace('\\', '/').TrimStart('.', '/');
+        var change = s_changes.LastOrDefault(c => c.Path.Replace('\\', '/').EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+        var action = change?.Action ?? note switch
+        {
+            " (created)" => "created",
+            " (updated)" or " (package reference)" => "updated",
+            _ => null,
+        };
+        if (note is " (created)" or " (updated)")
+            path = file;
+        var label = action switch
+        {
+            "created" => "[green]create[/]",
+            "updated" => "[cyan]update[/]",
+            _ => $"[green]{Symbol("→", "->")}[/]     ",
+        };
+        AnsiConsole.MarkupLine($"  {label}  [grey]{Markup.Escape(path)}[/]");
+    }
+
+    /// <summary>A file (plain text) left as it was because it already exists.</summary>
+    public static void Skipped(string path)
+    {
+        if (Quiet) return;
+        AnsiConsole.MarkupLine($"  [yellow]skip[/]    [grey]{Markup.Escape(path)} (exists)[/]");
+    }
+
+    /// <summary>Something (plain text) the developer still has to do or check.</summary>
+    public static void Attention(string message)
+    {
+        if (Quiet) return;
+        AnsiConsole.MarkupLine($"  [yellow]![/] {Markup.Escape(message)}");
+    }
+
+    /// <summary>An indented line of guidance under the result.</summary>
+    public static void Hint(string markup, params object[] args)
+    {
+        if (Quiet) return;
+        Write("  " + markup, args);
+    }
+
+    /// <summary>
+    /// The commands to run next. Each step is plain text; a non-empty comment says what it does. Printed without a border
+    /// so the lines can be copied as they are.
+    /// </summary>
+    public static void NextSteps(params (string Command, string? Comment)[] steps)
+    {
+        if (Quiet || steps.Length == 0) return;
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[bold]Next steps[/]");
+        var grid = new Grid()
+            .AddColumn(new GridColumn().PadLeft(2).PadRight(3))
+            .AddColumn(new GridColumn());
+        foreach (var (command, comment) in steps)
+            grid.AddRow($"[cyan]{Markup.Escape(command)}[/]", comment is null ? "" : $"[grey]{Markup.Escape(comment)}[/]");
+        AnsiConsole.Write(grid);
+    }
+
+    private static void Write(string format, object[] args)
+    {
+        if (args.Length == 0)
+            AnsiConsole.MarkupLine(format);
+        else
+            AnsiConsole.MarkupLine(format, args);
+    }
 
     public static void Detail(string message)
     {

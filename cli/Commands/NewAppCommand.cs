@@ -119,6 +119,13 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         [CommandOption("--package-source")]
         public string? PackageSource { get; init; }
 
+        // Removed in 3.2.0; declared (hidden) so asking for a UI says why instead of "unknown option".
+        [CommandOption("--kind <KIND>", IsHidden = true)]
+        public string? Kind { get; init; }
+
+        [CommandOption("--ui-engine <ENGINE>", IsHidden = true)]
+        public string? UiEngine { get; init; }
+
         // Set by 'modulus add-service' only (not command-line options): the service's port and the issuer it trusts.
         internal int? ApiPort { get; init; }
 
@@ -164,11 +171,12 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
     private int ExecuteCore(CommandContext? ctx, Settings s)
     {
         RefuseRetiredOptions(ctx?.Remaining.Parsed);
+        RefuseRetiredOptions(RetiredOptions(s.Kind, s.UiEngine));
 
         if (Ux.IsInteractive && !Ux.Quiet)
-            AnsiConsole.Write(new Rule("[cyan]Modulus â€” create a new application[/]") { Border = BoxBorder.Rounded });
+            Ux.Title("Modulus", "create a new application");
 
-        // â”€â”€ Resolve args (interactive when missing, TTY-aware) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Resolve args (interactive when missing, TTY-aware) ──────────
         var name = s.Name;
         if (string.IsNullOrWhiteSpace(name))
             name = Ux.AskRequired("App name [grey](e.g. MyApp or MyCompany.MyApp)[/]:",
@@ -237,7 +245,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         var outputDir = Path.GetFullPath(s.Output ?? "./");
         var projectDir = Path.Combine(outputDir, appName);
 
-        // â”€â”€ Target directory conflict â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Target directory conflict ───────────────────────────────────
         if (Directory.Exists(projectDir) && Directory.EnumerateFileSystemEntries(projectDir).Any())
         {
             if (!Ux.Confirm($"Directory [cyan]{projectDir}[/] is not empty. Continue and overwrite?", nonInteractiveDefault: false))
@@ -288,7 +296,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         // lost at every restart, so it gets the durable store from the start (what 'modulus add-audit-store' adds later).
         // SQL-first (dbsh) apps author their own schema, so they keep the explicit command.
         if (ShouldAddAuditStore(model))
-            new AddAuditStoreCommand().ExecuteCore(new AddAuditStoreCommand.Settings(), projectDir);
+            Ux.Silently(() => new AddAuditStoreCommand().ExecuteCore(new AddAuditStoreCommand.Settings(), projectDir));
 
         // Microservices: each listed service is its own API (src/Services/{Name}), like 'modulus add-service'.
         foreach (var service in bffServices)
@@ -296,52 +304,81 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         if (s.IsService)
             return 0;
 
-        // â”€â”€ Summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Summary ────────────────────────────────────────────────────
         AnsiConsole.WriteLine();
-        Ux.Success($"Created [cyan]{appName}[/] at [grey]{projectDir}[/]");
+        Ux.Done("Created [cyan]{0}[/] at [grey]{1}[/]", Markup.Escape(appName), Markup.Escape(projectDir));
         if (Ux.DryRun)
             Ux.Warning("Dry-run: nothing was actually written.");
+        WriteConfiguration(model);
         if (AuthNote(auth) is { } authNote)
         {
+            AnsiConsole.WriteLine();
             if (auth == "none")
                 Ux.Warning(authNote);
             else
                 Ux.Info(authNote);
         }
-        AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine("[yellow]Next steps:[/]");
-        AnsiConsole.MarkupLine("  [grey]cd[/] {0}", appName);
+
         if (storageProvider == "s3")
         {
-            AnsiConsole.MarkupLine("  [grey]S3 storage:[/] fill the placeholders in src/API/{0}.Api/appsettings.json (Storage:Endpoint, Storage:Region, Storage:BucketName)", rootNs);
-            AnsiConsole.MarkupLine("  [grey]and set the keys as environment variables:[/] Storage__AccessKey and Storage__SecretKey (never in the settings file)");
-        }
-        if (!Ux.DryRun)
-        {
-            AnsiConsole.MarkupLine("  [grey]dotnet restore[/]");
-            AnsiConsole.MarkupLine("  [grey]dotnet run --project[/] src/API/{0}.Api", rootNs);
-            foreach (var client in model.BffClientModels)
-            {
-                AnsiConsole.MarkupLine("  [grey]# {0} BFF (http://localhost:{1}):[/] [grey]dotnet run --project[/] src/Bff/{2}.Bff.{3}",
-                    client.Name, client.Port, rootNs, char.ToUpperInvariant(client.Name[0]) + client.Name[1..]);
-            }
-        }
-        AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine("[grey]Then try:[/]");
-        AnsiConsole.MarkupLine("  [grey]modulus add-module[/] Orders");
-        AnsiConsole.MarkupLine("  [grey]modulus generate-crud[/] Order --module Orders  [grey]# API endpoints[/]");
-        AnsiConsole.MarkupLine("  [grey]modulus list[/]  [grey]# see what's in this app[/]");
-        if (model.UseDbsh)
-        {
             AnsiConsole.WriteLine();
-            AnsiConsole.MarkupLine(
-                "[yellow]dbsh:[/] modules use SQL-first migrations. Install the tool " +
-                "[grey]dotnet tool install --global dbsh[/], then author + apply with:");
-            AnsiConsole.MarkupLine("  [grey]modulus migrate add[/] InitialCreate");
-            AnsiConsole.MarkupLine("  [grey]modulus migrate update[/]");
+            Ux.Attention($"S3 storage: fill Storage:Endpoint, Storage:Region and Storage:BucketName in src/API/{rootNs}.Api/appsettings.json.");
+            Ux.Attention("Set the keys as environment variables Storage__AccessKey and Storage__SecretKey (never in the settings file).");
         }
 
+        var steps = new List<(string, string?)> { ($"cd {appName}", null) };
+        if (!Ux.DryRun)
+        {
+            steps.Add(("dotnet restore", null));
+            steps.Add(($"dotnet run --project src/API/{rootNs}.Api", "start the API"));
+            foreach (var client in model.BffClientModels)
+            {
+                var title = char.ToUpperInvariant(client.Name[0]) + client.Name[1..];
+                steps.Add(($"dotnet run --project src/Bff/{rootNs}.Bff.{title}", $"{client.Name} BFF, http://localhost:{client.Port}"));
+            }
+        }
+
+        if (model.UseDbsh)
+        {
+            steps.Add(("dotnet tool install --global dbsh", "modules use SQL-first migrations"));
+            steps.Add(("modulus migrate add InitialCreate", null));
+            steps.Add(("modulus migrate update", null));
+        }
+
+        else if (ShouldAddAuditStore(model))
+        {
+            steps.Add(("modulus migrate add InitialCreate", "create the migrations (production needs them)"));
+        }
+
+        steps.Add(("modulus add-module Orders", "add a business module"));
+        steps.Add(("modulus generate-crud Order --module Orders", "API endpoints"));
+        steps.Add(("modulus list", "see what's in this app"));
+        Ux.NextSteps([.. steps]);
+
         return 0;
+    }
+
+    /// <summary>The choices the app was generated with, so they can be checked before the first run.</summary>
+    private static void WriteConfiguration(AppModel model)
+    {
+        if (Ux.Quiet)
+            return;
+        var grid = new Grid()
+            .AddColumn(new GridColumn().PadLeft(2).PadRight(3).NoWrap())
+            .AddColumn(new GridColumn());
+        void Row(string name, string value) => grid.AddRow($"[grey]{name}[/]", Markup.Escape(value));
+        Row("Framework", $"Modulus {model.FrameworkVersion} on {model.TargetFramework}");
+        Row("Database", $"{model.DbProvider} ({model.MigrationEngine} migrations)");
+        Row("Auth", model.MultiTenancy ? $"{model.Auth}, multi-tenant" : model.Auth);
+        Row("Messaging", model.MessageBroker);
+        Row("Caching", model.CachingProvider);
+        Row("Storage", model.StorageProvider);
+        if (ShouldAddAuditStore(model))
+            Row("Audit log", "database (production: anchor the hash chain, see Security:Audit)");
+        if (model.Bff.Count > 0)
+            Row("BFFs", string.Join(", ", model.BffClientModels.Select(c => c.Name)));
+        AnsiConsole.WriteLine();
+        AnsiConsole.Write(grid);
     }
 
     internal void GenerateAll(string projectDir, AppModel model)
@@ -349,7 +386,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         var rootNs = model.RootNamespace;
         var projects = new List<string>();
 
-        // â”€â”€ Host / API project â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Host / API project ─────────────────────────────────────
         GenerateApiHost(projectDir, model, projects);
 
         // Backends for Frontends (--bff): one deployable per client type.
@@ -358,10 +395,10 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
             GenerateBffHost(projectDir, BffHostModel.For(model, model.Bff[i], i), projects);
         }
 
-        // â”€â”€ Shared kernel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Shared kernel ─────────────────────────────────────────
         GenerateShared(Path.Combine(projectDir, "src", "Shared"), model, projects);
 
-        // â”€â”€ Identity backend (local token server needs users) â”€â”€â”€â”€â”€â”€
+        // ── Identity backend (local token server needs users) ──────
         if (model.UseOpenIddict)
         {
             GenerateIdentityModule(Path.Combine(projectDir, "src", "Modules", model.IdentityNamespace), model);
@@ -383,7 +420,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
             projects.Add(TenancyProjectPath(model));
         }
 
-        // â”€â”€ Example Catalog module â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Example Catalog module ─────────────────────────────────
         if (!model.NoExample)
         {
             var modNs = $"{rootNs}.Modules.{model.ExampleModule}";
@@ -409,7 +446,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
             projects.AddRange(ModuleProjectPaths(rootNs, model.ExampleModule));
         }
 
-        // â”€â”€ Top-level test project â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Top-level test project ────────────────────────────────
         var testDir = Path.Combine(projectDir, "tests", $"{rootNs}.Tests");
         _templates.RenderToFile("app/tests.csproj", model,
             Path.Combine(testDir, $"{rootNs}.Tests.csproj"));
@@ -419,19 +456,19 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
             _templates.RenderToFile("app/StorageTests", model, Path.Combine(testDir, "StorageProviderTests.cs"));
         projects.Add($"tests/{rootNs}.Tests/{rootNs}.Tests.csproj");
 
-        // â”€â”€ Solution file â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Solution file ─────────────────────────────────────────
         SolutionHelper.Create(
             Path.Combine(projectDir, $"{model.AppName}.slnx"),
             model.AppName, projects);
 
-        // â”€â”€ Directory.Build.props â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Directory.Build.props ─────────────────────────────────
         _templates.RenderToFile("app/Directory.Build.props", model,
             Path.Combine(projectDir, "Directory.Build.props"));
         // The SDK the app builds with: the 10.0 band, so a newer SDK installed beside it cannot change the build.
         _templates.RenderToFile("app/global.json", new { sdk_version = AppFramework.SdkVersion },
             Path.Combine(projectDir, "global.json"));
 
-        // â”€â”€ Directory.Packages.props â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Directory.Packages.props ──────────────────────────────
         // Disables CPM in the generated app and prevents inheriting a
         // parent repo's Directory.Packages.props (the SDK walks up the
         // tree to find one).  Generated csproj files use explicit
@@ -439,15 +476,15 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         _templates.RenderToFile("app/Directory.Packages.props", model,
             Path.Combine(projectDir, "Directory.Packages.props"));
 
-        // â”€â”€ .editorconfig â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── .editorconfig ─────────────────────────────────────────
         _templates.RenderToFile("app/editorconfig", model,
             Path.Combine(projectDir, ".editorconfig"));
 
-        // â”€â”€ NuGet.config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── NuGet.config ──────────────────────────────────────────
         _templates.RenderToFile("app/NuGet.config", model,
             Path.Combine(projectDir, "NuGet.config"));
 
-        // â”€â”€ .gitignore â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── .gitignore ────────────────────────────────────────────
         _templates.RenderToFile("app/gitignore", model,
             Path.Combine(projectDir, ".gitignore"));
 
@@ -813,6 +850,11 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
     /// asks for a web app (or <c>generate-crud</c> for pages) would silently get an API only; refuse it instead. <c>--kind api</c> and
     /// <c>--ui-engine none</c> stay harmless. Used by <c>app</c> and <c>generate-crud</c>.
     /// </summary>
+    internal static ILookup<string, string?> RetiredOptions(string? kind, string? uiEngine)
+        => new[] { (Name: "--kind", Value: kind), (Name: "--ui-engine", Value: uiEngine) }
+            .Where(o => o.Value is not null)
+            .ToLookup(o => o.Name, o => o.Value);
+
     internal static void RefuseRetiredOptions(ILookup<string, string?>? options)
     {
         if (options is null)
@@ -884,7 +926,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         var entityName = m.EntityName ?? "";
         var hasEntity = !string.IsNullOrWhiteSpace(entityName);
 
-        // â”€â”€ Domain layer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Domain layer ──────────────────────────────────────────
         var domainDir = Path.Combine(modDir, m.DomainProject);
         _templates.RenderToFile("module/domain.csproj", m,
             Path.Combine(domainDir, $"{m.DomainProject}.csproj"));
@@ -896,7 +938,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
                 Path.Combine(domainDir, $"I{entityName}Repository.cs"));
         }
 
-        // â”€â”€ Application layer (commands/handlers/queries/DTOs/events) â”€â”€
+        // ── Application layer (commands/handlers/queries/DTOs/events) ──
         // The IntegrationEvents project is always generated (Application references it, even for a blank module).
         var eventsDir = Path.Combine(modDir, m.IntegrationEventsProject);
         _templates.RenderToFile("module/integrationevents.csproj", m,
@@ -953,7 +995,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
                 Path.Combine(eventsDir, "IntegrationEvents", $"{entityName}DeletedIntegrationEvent.cs"));
         }
 
-        // â”€â”€ Infrastructure layer (composition root) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Infrastructure layer (composition root) ───────────────
         var infraDir = Path.Combine(modDir, m.InfrastructureProject);
         _templates.RenderToFile("module/infrastructure.csproj", m,
             Path.Combine(infraDir, $"{m.InfrastructureProject}.csproj"));
@@ -964,7 +1006,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
 
         // EF Core: design-time factory so `dotnet ef` / `modulus migrate` can
         // construct the context without the app's DI container. Rendered for
-        // dbsh modules too â€” `dotnet ef migrations script` is the quickest way
+        // dbsh modules too — `dotnet ef migrations script` is the quickest way
         // to bootstrap the initial schema SQL to paste into a V001 migration.
         _templates.RenderToFile("module/Infrastructure/DbContextFactory", m,
             Path.Combine(infraDir, $"{m.ModuleName}DbContextFactory.cs"));
@@ -989,7 +1031,7 @@ internal sealed class NewAppCommand : Command<NewAppCommand.Settings>
         _templates.RenderToFile("module/Infrastructure/Module", m,
             Path.Combine(infraDir, $"{m.ModuleName}Module.cs"));
 
-        // â”€â”€ Presentation layer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Presentation layer ────────────────────────────────────
         var presDir = Path.Combine(modDir, m.PresentationProject);
         _templates.RenderToFile("module/presentation.csproj", m,
             Path.Combine(presDir, $"{m.PresentationProject}.csproj"));

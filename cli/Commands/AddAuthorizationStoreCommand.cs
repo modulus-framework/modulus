@@ -35,7 +35,7 @@ internal sealed class AddAuthorizationStoreCommand : Command<AddAuthorizationSto
         var host = ApiHostFiles.ReadAll(app.ProgramCsPath);
         if (host.Contains(AuthorizationStoreWiring.OwnStoreMarker, StringComparison.Ordinal))
         {
-            AnsiConsole.MarkupLine("[green]✓[/] The authorization store is already the application's own (AddAuthorizationStore); nothing to do.");
+            Ux.Done("The authorization store is already the application's own (AddAuthorizationStore); nothing to do.");
             return 0;
         }
         if (!AuthorizationStoreWiring.UsesDefaultStore(host))
@@ -65,13 +65,13 @@ internal sealed class AddAuthorizationStoreCommand : Command<AddAuthorizationSto
         var registrationFile = ApiHostFiles.FileWith(app.ProgramCsPath, AuthorizationStoreWiring.DefaultRegistrationMarker);
         Edit(registrationFile, t => AuthorizationStoreWiring.ReplaceRegistration(t, model.AuthorizationNamespace), written, app);
 
-        AnsiConsole.MarkupLine("[green]✓[/] Authorization store moved to the application's own context ({0})", Markup.Escape(provider));
+        Ux.Done("Authorization store moved to the application's own context ({0})", Markup.Escape(provider));
         foreach (var f in written.Distinct())
-            AnsiConsole.MarkupLine("  [green]→[/] [grey]{0}[/]", Markup.Escape(f));
+            Ux.FileLine(f);
         hints.Add("A database that already has the schema (EnsureCreated in Development, or an earlier run) must not get the new InitialCreate migration applied on top: delete it in Development, or in production mark InitialCreate as applied in __EFMigrationsHistory after checking the schema matches.");
         hints.Add("Run modulus migrate add InitialCreate --module Authorization, then modulus migrate update.");
         foreach (var hint in hints)
-            AnsiConsole.MarkupLine("  [yellow]![/] {0}", Markup.Escape(hint));
+            Ux.Attention(hint);
         return 0;
     }
 
@@ -95,7 +95,7 @@ internal sealed class AddAuthorizationStoreCommand : Command<AddAuthorizationSto
         var display = Path.GetRelativePath(app.SolutionDir, path).Replace('\\', '/');
         if (File.Exists(path))
         {
-            AnsiConsole.MarkupLine("  [yellow]•[/] [grey]{0}[/] [yellow](exists, skipped)[/]", Markup.Escape(display));
+            Ux.Skipped(display);
             return;
         }
 

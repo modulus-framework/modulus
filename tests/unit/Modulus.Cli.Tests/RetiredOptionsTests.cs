@@ -7,8 +7,8 @@ using Xunit;
 namespace Modulus.Cli.Tests;
 
 /// <summary>
-/// The CLI creates APIs only. The parser ignores unknown options, so the removed <c>--kind</c> and <c>--ui-engine</c> are refused
-/// explicitly: a script that asks for a web app must not silently get an API.
+/// The CLI creates APIs only. The removed <c>--kind</c> and <c>--ui-engine</c> are still parsed (hidden), so they are refused
+/// with the reason: a script that asks for a web app must not silently get an API.
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class RetiredOptionsTests

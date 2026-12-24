@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-24
+
 ### Added
 
+- **CLI:** one output style for every command (result line, `create` / `update` / `skip` file list, next steps), a summary of the chosen options after `modulus app`, the aliases `modulus new` and `modulus ls`, and the version and help flags listed in `modulus help`.
 - **Modulus.Messaging outbox:** parked rows can be replayed (`IParkedOutbox`, and `POST /messaging/errors/outbox/{endpoint}/replay` in Messaging.Management), and `messaging.outbox.parked.messages` counts them, with a Prometheus alert rule.
 
 ### Fixed
 
+- **CLI:** an unknown or mistyped option was ignored, so `modulus app Shop --databse PostgreSQL` created a SQLite app. It is now an error. **Upgrade note:** a script that passes an option the command does not have now fails.
+- **CLI:** `modulus app` printed garbled characters in its title and comments, `--quiet` did not silence the file lists of the `add-*` and `generate-*` commands, and symbols could be garbled on a non-UTF-8 console.
 - **Messaging EF inbox with a retrying database.** With `EnableRetryOnFailure` (set by the Modulus SQL Server, PostgreSQL and MySQL providers), every message consumed through the EF inbox failed with "does not support user-initiated transactions" and went to `_error`. Published packages up to 3.5.0 have this; replay the parked messages after upgrading. A custom `IConsumeUnitOfWork` can override the new `Execute` to do the same.
 - **Commands sent from a consumer.** A transactional command sent from a consumer that used the inbox's `DbContext` failed because a transaction was already open. It now joins that transaction.
 - **Quartz jobs and agents (security).** A job queued through an agent did not carry the agent, so a permission the job re-checked was not capped by the agent's role. The queuer's roles were also not loaded, so role grants were refused.
