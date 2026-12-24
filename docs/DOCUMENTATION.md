@@ -6584,9 +6584,9 @@ A second review pass, after release 3.5.0.
 
 **Release** (published packages up to 3.5.0 have the isolation leaks above and the defects below, so this comes first)
 
-- [ ] Commit and push the fixes below, then check that CI passes. On `86baf02e` the CLI integration tests and the
-  security scan failed: the pack step failed package validation (`CachingBehavior`), and the scan job also had only the
-  .NET 10 SDK. Both are fixed; a full pack now passes locally.
+- [ ] Get the CI build job to pass. On `14d51abb` the security scan and CodeQL passed, but the build job was cancelled
+  at its 90-minute limit, and no successful CI run appears in runs #65 to #114. The limit is now 180 minutes so that a
+  run can finish and report step and test timings; then fix the slow step and lower the limit again.
 - [ ] Release 3.5.1: bump `VersionPrefix`, `FrameworkVersion` and `website/docs/cli/version.md`, move the
   `[Unreleased]` changelog entry, then tag `v3.5.1` (see *Release notes for maintainers* in `AGENTS.md`).
 - [ ] Put the upgrade notes in the release announcement, including the data to check after the saga and tenant

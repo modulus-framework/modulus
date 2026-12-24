@@ -12,7 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Raised from 90: the job was cancelled at that limit before it could report what was slow.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - name: Setup .NET
