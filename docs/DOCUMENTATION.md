@@ -6579,3 +6579,43 @@ A second review pass, after release 3.5.0.
   Kafka publishers and consumers, and the PostgreSQL, RabbitMQ and in-memory transports.
 - Module events: the outbox processors, the inbox stores and handler, and the Rebus saga pipeline.
 - CLI templates: insecure settings, and the permission on generated HTTP, gRPC and GraphQL operations.
+
+### Remaining before production ready (2026-12-24)
+
+**Release** (published packages up to 3.5.0 have the isolation leaks above, so this comes first)
+
+- [ ] Push `main` and check that CI passes. CI has not run on the review's commits.
+- [ ] Release 3.5.1: bump `VersionPrefix`, `FrameworkVersion` and `website/docs/cli/version.md`, move the
+  `[Unreleased]` changelog entry, then tag `v3.5.1` (see *Release notes for maintainers* in `AGENTS.md`).
+- [ ] Put the upgrade notes in the release announcement, including the data to check after the saga and tenant
+  filter fixes and the parked RabbitMQ messages.
+
+**Verification not run on the current code**
+
+- [ ] `Modulus.Messaging.Chaos.Tests` (about 90 minutes). The last recorded run is from 2026-11-16, before the
+  transport changes.
+- [ ] `Modulus.Cli.Integration.Tests`: generate apps from the packed framework and run their tests.
+- [ ] A Release build and `dotnet pack`. Free disk space first for this and the previous item.
+- [ ] The full integration sweep in one pass on net10.0 and net11.0. After the last full sweep, only the changed
+  projects were run again.
+- [ ] A website build (`website/`), to check the edited pages.
+- [ ] A live Debezium connector with Kafka, and live Doris, Airflow and Superset (see the analytics section).
+- [ ] The AI platform's own conformance suite against a generated app, before the connector is activated.
+
+**Decisions**
+
+- [ ] The open items under *Framework review 2026-12-23* above. Accept each one as a documented limit, or schedule it.
+- [ ] Confirm the tenant data retention and backup periods before relying on a deletion certificate.
+
+**Review not done**
+
+The review covered selected paths (see *Review coverage*). Not listed there: the storage, secrets and cryptography
+providers, background jobs, settings, features and localization, the CLI generators beyond their security-relevant
+templates, and `Modulus.Messaging` sagas, outbox and inbox.
+
+**Each deployment** (operator work, not framework code)
+
+- [ ] Secrets from a vault or the environment; a persisted, shared Data Protection key ring.
+- [ ] Redis for the distributed lock and idempotency store when more than one replica runs.
+- [ ] Database roles for row-level security; the application never connects as the schema owner.
+- [ ] Migrations authored for every context and applied before the replicas start.
