@@ -4,7 +4,7 @@ sidebar_position: 9
 
 # modulus list
 
-Lists all modules and their entities.
+Lists all modules and their entities. `modulus ls` is the same command.
 
 ## Usage
 

@@ -103,6 +103,28 @@ modulus update --force
 A framework release can require newer third-party packages. With `--framework-only` the restore then fails (`NU1605`, package downgrade)
 and the changes are rolled back. Run `modulus update` without the option.
 
+## Upgrading to 3.6.0
+
+```bash
+dotnet tool update -g Synvro.Modulus.Cli
+cd MyApp
+modulus update
+dotnet build
+dotnet test
+```
+
+Then check what applies to the app. The [changelog](https://github.com/modulus-framework/modulus/blob/main/CHANGELOG.md) lists every fix.
+
+| If you use | Do this |
+|---|---|
+| The CLI in scripts | An option a command does not have is now an error: remove it or correct it |
+| The Messaging EF inbox with `EnableRetryOnFailure` (the default of the SQL Server, PostgreSQL and MySQL providers) | Replay the messages parked in `_error` with "does not support user-initiated transactions" |
+| `Modulus.Sagas` or Rebus-delivered handlers in a multi-company app | Check the data they wrote: they ran with no company |
+| The RabbitMQ transport and keep parked messages for replay or audit | Check them: a parked copy could carry another message's body |
+| `HasQueryFilter` in a module to widen or remove the tenant filter | It only narrows now. Use the host context, or `IgnoreQueryFilters()` with `CrossTenantSql.Allow(reason)` |
+| Authorization administration | An administrator can no longer widen their own access; another administrator has to make the change |
+| The AI connector with a scope map | `Search` and `Calculate` now return only the records the caller's grants cover |
+
 ## Upgrading to 3.5.0
 
 ```bash

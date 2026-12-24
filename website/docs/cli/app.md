@@ -6,6 +6,8 @@ sidebar_position: 2
 
 Creates a complete modular-monolith application with interactive setup. The app is an API only: a modular monolith, or microservices with `--bff` and `--services`.
 
+`modulus new` is the same command. When it finishes it shows the options the app was created with and the commands to run next.
+
 ## Usage
 
 ```bash

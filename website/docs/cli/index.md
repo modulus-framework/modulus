@@ -12,9 +12,11 @@ The `modulus` CLI tool generates complete API solutions, modules, and CRUD code:
 
 ```bash
 dotnet tool install -g --add-source ./nupkg Synvro.Modulus.Cli
-modulus version      # check the installed version
+modulus --version    # check the installed version (also -v, or modulus version)
 modulus help         # list the commands
 ```
+
+`modulus new` is short for `modulus app`, and `modulus ls` for `modulus list`. An unknown or mistyped option is an error.
 
 ## Commands
 
@@ -65,5 +67,8 @@ modulus help         # list the commands
 | `--dry-run` | Preview without writing files |
 | `--force` | Overwrite without prompting |
 | `-v, --verbose` | Detailed output |
-| `-q, --quiet` | Suppress non-essential output |
+| `-q, --quiet` | Only errors and the result line |
 | `--json` | One JSON document for tools |
+| `-h, --help` | The command's options and examples |
+
+See [Global Flags](global-flags) for the output format.

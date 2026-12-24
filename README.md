@@ -88,7 +88,7 @@ generates complete solutions, modules, commands, queries, and CRUD code:
 
 | Command | Description |
 |---------|-------------|
-| `modulus app <name>` | Creates a modular-monolith solution (Host + Shared kernel + example module + tests) |
+| `modulus app <name>` (or `new`) | Creates a modular-monolith solution (Host + Shared kernel + tests; `--with-example` adds a sample module) |
 | `modulus module <name>` | Creates a blank business module (five projects) |
 | `modulus add-module <name>` | Adds a module to an existing app + wires Program.cs registration + `ProjectReference` |
 | `modulus generate-crud <Entity> --module M` | Generates entity, repo, DTOs, command/query handlers, controller |
@@ -96,6 +96,11 @@ generates complete solutions, modules, commands, queries, and CRUD code:
 | `modulus generate-query <Name> --module M` | Generates a single query + handler |
 | `modulus migrate add <Name>` | Scaffolds an EF Core migration in each module's Infrastructure project |
 | `modulus migrate update` | Applies pending migrations to each module's database |
+| `modulus list` (or `ls`) | Lists the app's modules and entities |
+| `modulus doctor` | Checks the SDK, tools and the app's structure |
+
+`modulus help` lists every command and `modulus --version` shows the versions. A mistyped option is an error. See the
+[CLI reference](website/docs/cli/index.md).
 
 Each generated module uses a **Clean-Architecture** layout
 (`{App}.Modules.{Module}.{Domain,Application,IntegrationEvents,Infrastructure,Presentation}`)

@@ -25,7 +25,7 @@ Modulus is a framework for building enterprise applications using a **modular-mo
 
 ## Status
 
-The current release is **3.5.0**, published on NuGet as the `Synvro.Modulus.*` packages. Release notes and breaking changes are in the [changelog](https://github.com/modulus-framework/modulus/blob/main/CHANGELOG.md). The docs describe the 3.5 line.
+The current release is **3.6.0**, published on NuGet as the `Synvro.Modulus.*` packages. Release notes and breaking changes are in the [changelog](https://github.com/modulus-framework/modulus/blob/main/CHANGELOG.md). The docs describe the 3.6 line.
 
 ## Key Design Principles
 
