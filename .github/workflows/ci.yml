@@ -49,11 +49,17 @@ jobs:
           DOTNET_CLI_USE_MSBUILD_SERVER: 0
           UseSharedCompilation: false
         run: |
+          cap=(sudo --preserve-env systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)"
+            -p MemoryMax=75% -p MemorySwapMax=0 -p CPUQuota=350%)
+          if ! "${cap[@]}" true; then
+            echo "::warning::Cannot limit the tests' memory and CPU here; running them without a limit."
+            cap=()
+          fi
           ( while sleep 60; do echo "memory: $(free -m | awk '/^Mem:/ {print $7}') MB available, $(df -m --output=avail . | tail -1) MB disk"; done ) &
           sampler=$!
-          sudo --preserve-env systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
-            -p MemoryMax=75% -p MemorySwapMax=0 -p CPUQuota=350% \
-            env PATH="$PATH" HOME="$HOME" \
+          # Created first: `tail` can start before the background job has opened it, and fails the step if it is missing.
+          : > unit-test.log
+          "${cap[@]}" env PATH="$PATH" HOME="$HOME" \
             timeout --kill-after=30s 55m dotnet test modulus.slnx --no-build --configuration Release -m:2 \
             --filter "Category=Unit" --verbosity normal \
             --collect:"XPlat Code Coverage" --settings build/coverage.runsettings --results-directory artifacts/coverage \
