@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces the run still going for the same branch or pull request.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,10 +40,10 @@ jobs:
         # The step limit is below the job limit so that the timing report still runs.
         timeout-minutes: 60
         shell: bash
-        # The job was cancelled after three hours while this step ran, without the step limit firing. Two likely causes are
-        # ruled out here: a child process that outlives the tests and holds a pipe open (output goes to a file, which `tail`
-        # follows, and build servers are off), and the runner running out of memory (-m:2 runs two test assemblies at a
-        # time, and the memory samples show what was left if it happens again).
+        # This step has run for far longer than its limits without any of them firing, which points to a runner too starved
+        # to act on them. The tests therefore run in a cgroup that cannot take all the memory or CPU: running out then kills
+        # the tests and fails the step, with a log. A child process that outlives the tests cannot hold a pipe open either
+        # (output goes to a file, which `tail` follows, and build servers are off).
         env:
           MSBUILDDISABLENODEREUSE: 1
           DOTNET_CLI_USE_MSBUILD_SERVER: 0
@@ -46,7 +51,10 @@ jobs:
         run: |
           ( while sleep 60; do echo "memory: $(free -m | awk '/^Mem:/ {print $7}') MB available, $(df -m --output=avail . | tail -1) MB disk"; done ) &
           sampler=$!
-          timeout --kill-after=30s 55m dotnet test modulus.slnx --no-build --configuration Release -m:2 \
+          sudo --preserve-env systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
+            -p MemoryMax=75% -p MemorySwapMax=0 -p CPUQuota=350% \
+            env PATH="$PATH" HOME="$HOME" \
+            timeout --kill-after=30s 55m dotnet test modulus.slnx --no-build --configuration Release -m:2 \
             --filter "Category=Unit" --verbosity normal \
             --collect:"XPlat Code Coverage" --settings build/coverage.runsettings --results-directory artifacts/coverage \
             --blame-hang-timeout 10m --blame-hang-dump-type none > unit-test.log 2>&1 &
@@ -55,6 +63,9 @@ jobs:
           status=0
           wait "$tests" || status=$?
           kill "$sampler"
+          if [ "$status" -ne 0 ]; then
+            sudo dmesg | grep -iE 'out of memory|oom-kill|killed process' | tail -n 5 || true
+          fi
           exit "$status"
       - name: Report test timings
         if: ${{ !cancelled() }}
