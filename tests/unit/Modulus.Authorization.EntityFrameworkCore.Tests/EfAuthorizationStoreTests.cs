@@ -56,6 +56,41 @@ public sealed class EfAuthorizationStoreTests : IDisposable
         _connection.Dispose();
     }
 
+    // ── Feature names are case-insensitive, as in the in-memory store ──
+
+    [Fact]
+    public async Task A_feature_block_applies_whatever_the_casing()
+    {
+        var store = _provider.GetRequiredService<EfFeatureEntitlementStore>();
+        var tenant = Guid.NewGuid();
+        await store.DefinePlanAsync("Pro", ["analytics.advanced", "exports"]);
+        await store.AssignPlanAsync(tenant, "pro");
+        var resolver = new FeatureEntitlementResolver(store);
+
+        await store.DisableAsync(tenant, "Analytics.Advanced");
+
+        resolver.IsEnabled(tenant, "analytics.advanced").Should().BeFalse();
+        resolver.EnabledFeatures(tenant).Should().BeEquivalentTo("exports");
+
+        await store.EnableAsync(tenant, "ANALYTICS.ADVANCED");
+        resolver.IsEnabled(tenant, "analytics.advanced").Should().BeTrue();
+
+        await store.DisableAsync(tenant, "analytics.advanced");
+        await store.ClearOverrideAsync(tenant, "Analytics.advanced");
+        store.Override(tenant, "analytics.advanced").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Redefining_a_plan_in_another_casing_removes_the_dropped_features()
+    {
+        var store = _provider.GetRequiredService<EfFeatureEntitlementStore>();
+        await store.DefinePlanAsync("Pro", ["a", "b"]);
+
+        await store.DefinePlanAsync("pro", ["a"]);
+
+        store.PlanFeatures("PRO").Should().BeEquivalentTo("a");
+    }
+
     // ── Registration ───────────────────────────────────────────────
 
     [Fact]

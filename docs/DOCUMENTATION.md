@@ -6625,12 +6625,18 @@ short chaos run on net10.0 (30,000 messages, 18 worker kills, none lost, applied
 - [ ] The open items under *Framework review 2026-12-23* above. Accept each one as a documented limit, or schedule it.
 - [ ] Confirm the tenant data retention and backup periods before relying on a deletion certificate.
 
-**Review not done**
+**Review of the remaining areas (2026-12-25)**
 
-On 2026-12-24 the messaging sagas, outbox and inbox, settings, the secret cache and tenant database resolver, job
-queues, storage providers, the data key ring and envelope, and the EF localization store were also read. Still not
-read: features, the in-memory localization and settings stores, and the CLI generators beyond their security-relevant
-templates.
+Read: feature flags and entitlements, the in-memory and EF localization stores, the settings system, and the CLI
+`migrate`, `update`, `module`, `add-module`, `generate-command`, deployment and feature-wiring generators. Every `add-*`
+and `generate-*` command was also run twice on a packed, generated multi-company app with three BFFs; the result built
+with 0 warnings and passed its 55 tests once the defects below were fixed (all in the changelog, not released):
+database feature entitlements were case-sensitive; `add-storage` and `add-openbao` dropped settings when the section
+existed; `add-storage --provider azure` left an app that could not start; the store-module commands could omit the connection string; the localizer threw on a malformed template.
+
+- [ ] The CI unit-test step: the cause of the cancellations is not known (the log needs repository admin rights). The
+  same command passes locally on 4 cores in 12 minutes. The step now writes to a file instead of a pipe, runs two test
+  assemblies at a time, stops itself after 55 minutes and logs free memory. Confirm on the next push.
 
 **Each deployment** (operator work, not framework code)
 

@@ -57,4 +57,17 @@ public sealed class LocalizationTests
         (await localizer.GetAsync(new CultureInfo("fr"), "Shop", "Nope")).Should().Be("Nope");
         (await localizer.GetAsync(new CultureInfo("fr"), "Missing", "Nope")).Should().Be("Nope");
     }
+
+    [Fact]
+    public async Task Get_MalformedTemplate_ReturnsTemplateInsteadOfThrowing()
+    {
+        var services = new ServiceCollection();
+        services.AddModulusLocalization();
+        var provider = services.BuildServiceProvider();
+        await provider.GetRequiredService<ILocalizationStore>().SetAsync("Shop", "en", "Broken", "{0 items");
+
+        var localizer = provider.GetRequiredService<IModulusLocalizer>();
+
+        (await localizer.GetAsync(new CultureInfo("en"), "Shop", "Broken", args: [3])).Should().Be("{0 items");
+    }
 }

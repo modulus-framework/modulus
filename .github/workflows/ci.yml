@@ -35,15 +35,36 @@ jobs:
         # The step limit is below the job limit so that the timing report still runs.
         timeout-minutes: 60
         shell: bash
-        run: >
-          dotnet test modulus.slnx --no-build --configuration Release
-          --filter "Category=Unit" --verbosity normal
-          --collect:"XPlat Code Coverage" --settings build/coverage.runsettings --results-directory artifacts/coverage
-          --blame-hang-timeout 10m --blame-hang-dump-type none
-          2>&1 | tee unit-test.log
+        # The job was cancelled after three hours while this step ran, without the step limit firing. Two likely causes are
+        # ruled out here: a child process that outlives the tests and holds a pipe open (output goes to a file, which `tail`
+        # follows, and build servers are off), and the runner running out of memory (-m:2 runs two test assemblies at a
+        # time, and the memory samples show what was left if it happens again).
+        env:
+          MSBUILDDISABLENODEREUSE: 1
+          DOTNET_CLI_USE_MSBUILD_SERVER: 0
+          UseSharedCompilation: false
+        run: |
+          ( while sleep 60; do echo "memory: $(free -m | awk '/^Mem:/ {print $7}') MB available, $(df -m --output=avail . | tail -1) MB disk"; done ) &
+          sampler=$!
+          timeout --kill-after=30s 55m dotnet test modulus.slnx --no-build --configuration Release -m:2 \
+            --filter "Category=Unit" --verbosity normal \
+            --collect:"XPlat Code Coverage" --settings build/coverage.runsettings --results-directory artifacts/coverage \
+            --blame-hang-timeout 10m --blame-hang-dump-type none > unit-test.log 2>&1 &
+          tests=$!
+          tail --pid="$tests" -n +1 -f unit-test.log
+          status=0
+          wait "$tests" || status=$?
+          kill "$sampler"
+          exit "$status"
       - name: Report test timings
         if: ${{ !cancelled() }}
         run: node build/report-test-timings.mjs unit-test.log
+      - name: Upload unit test log
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-log
+          path: unit-test.log
       - name: Enforce coverage floor
         run: |
           dotnet tool install -g dotnet-reportgenerator-globaltool

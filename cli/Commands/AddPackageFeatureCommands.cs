@@ -31,6 +31,7 @@ internal static class FeaturePackageInstaller
         Edit(services, t => FeaturePackageWiring.EnsureServices(t, feature), written, app);
         Edit(Path.Combine(apiDir, "appsettings.json"), t => FeaturePackageWiring.EnsureSettings(t, feature, development: false), written, app);
         Edit(Path.Combine(apiDir, "appsettings.Development.json"), t => FeaturePackageWiring.EnsureSettings(t, feature, development: true), written, app);
+        Edit(Path.Combine(apiDir, "appsettings.Testing.json"), t => FeaturePackageWiring.EnsureSettings(t, feature, feature.TestingSettings), written, app);
 
         if (written.Count == 0)
             Ux.Done("{0} is already wired in this app. Nothing to add.", Markup.Escape(feature.Title));

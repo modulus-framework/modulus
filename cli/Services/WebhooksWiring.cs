@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Modulus.Cli.Services;
@@ -257,6 +258,52 @@ internal static partial class WebhooksWiring
         var result = $"{head}{comma}{nl}  \"{section}\": {{{nl}{body}  }}{nl}{json[close..]}";
         return IsJsonObject(result) ? result : json;
     }
+
+    /// <summary>
+    /// <see cref="EnsureTopLevelSection"/>, and when the section is already there for something else (<c>Storage:IsolateTenants</c>,
+    /// say) adds the keys of <paramref name="bodyLines"/> that it lacks. Values already set are never changed.
+    /// </summary>
+    internal static string EnsureSectionKeys(string json, string section, IReadOnlyList<string> bodyLines)
+    {
+        if (!HasTopLevelSection(json, section))
+            return EnsureTopLevelSection(json, section, bodyLines);
+
+        JsonObject? existing;
+        try
+        {
+            existing = JsonNode.Parse(json, documentOptions: JsonOptions)?[section] as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+
+        var wanted = JsonNode.Parse($"{{{string.Join('\n', bodyLines)}}}", documentOptions: JsonOptions)!.AsObject();
+        var missing = wanted.Where(p => existing is not null && !existing.ContainsKey(p.Key)).ToList();
+        var open = Regex.Match(json, $"^  \"{Regex.Escape(section)}\"\\s*:\\s*\\{{", RegexOptions.Multiline);
+        if (missing.Count == 0 || !open.Success)
+            return json;
+
+        var nl = NewLine(json);
+        var entries = string.Join(",", missing.Select(p => $"{nl}    \"{p.Key}\": {Indented(p.Value, nl)}"));
+        var after = open.Index + open.Length;
+        var rest = json[after..];
+        var separator = existing!.Count == 0 ? string.Empty : ",";
+        if (!rest.StartsWith('\n') && !rest.StartsWith('\r'))
+            rest = nl + (existing.Count == 0 ? "  " : "    ") + rest.TrimStart(' ');
+
+        var result = json[..after] + entries + separator + rest;
+        return IsJsonObject(result) ? result : json;
+    }
+
+    private static string Indented(JsonNode? value, string nl)
+        => (value?.ToJsonString(IndentedJson) ?? "null").ReplaceLineEndings(nl + "    ");
+
+    private static readonly JsonSerializerOptions IndentedJson = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     private static readonly JsonDocumentOptions JsonOptions = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 

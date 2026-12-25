@@ -32,9 +32,18 @@ public sealed class ModulusLocalizer(
         if (found is null)
             return key;
 
-        return args.Length == 0
-            ? found.Value.Template
-            : string.Format(found.Value.Culture, found.Value.Template, args);
+        if (args.Length == 0)
+            return found.Value.Template;
+
+        // Templates can be edited at runtime: a bad placeholder must not fail the request.
+        try
+        {
+            return string.Format(found.Value.Culture, found.Value.Template, args);
+        }
+        catch (FormatException)
+        {
+            return found.Value.Template;
+        }
     }
 
     private async Task<(string Template, CultureInfo Culture)?> FindTemplateAsync(

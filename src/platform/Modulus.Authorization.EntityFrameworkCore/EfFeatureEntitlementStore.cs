@@ -18,8 +18,11 @@ public sealed class EfFeatureEntitlementStore(
     public IReadOnlySet<string> PlanFeatures(string plan)
     {
         using var db = factory.CreateDbContext();
+        var normalized = plan.ToUpperInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // translated to SQL UPPER(); string.Equals with a comparison does not translate
         return db.PlanFeatures.AsNoTracking()
-            .Where(p => p.Plan == plan)
+            .Where(p => p.Plan.ToUpper() == normalized)
+#pragma warning restore CA1304, CA1311, CA1862
             .Select(p => p.Feature)
             .AsEnumerable()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -37,22 +40,20 @@ public sealed class EfFeatureEntitlementStore(
 
     /// <inheritdoc />
     public bool? Override(Guid tenantId, string feature)
-    {
-        using var db = factory.CreateDbContext();
-        return db.FeatureOverrides.AsNoTracking()
-            .Where(o => o.TenantId == tenantId && o.Feature == feature)
-            .Select(o => (bool?)o.Enabled)
-            .FirstOrDefault();
-    }
+        => Overrides(tenantId).TryGetValue(feature, out var enabled) ? enabled : null;
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, bool> Overrides(Guid tenantId)
     {
         using var db = factory.CreateDbContext();
+
+        // Feature names are case-insensitive, but the database key may not be: rows that differ only in case are one
+        // override, and "off" wins so a block can never be shadowed.
         return db.FeatureOverrides.AsNoTracking()
             .Where(o => o.TenantId == tenantId)
             .AsEnumerable()
-            .ToDictionary(o => o.Feature, o => o.Enabled, StringComparer.OrdinalIgnoreCase);
+            .GroupBy(o => o.Feature, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.All(o => o.Enabled), StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -67,12 +68,20 @@ public sealed class EfFeatureEntitlementStore(
         ArgumentNullException.ThrowIfNull(features);
 
         await using var db = await factory.CreateDbContextAsync(ct);
-        await db.PlanFeatures.Where(p => p.Plan == plan).ExecuteDeleteAsync(ct);
-        foreach (var feature in features.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
+        var wanted = features.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var feature in wanted)
             ArgumentException.ThrowIfNullOrWhiteSpace(feature);
+
+        var normalized = plan.ToUpperInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // translated to SQL UPPER()
+        var existing = await db.PlanFeatures.Where(p => p.Plan.ToUpper() == normalized).ToListAsync(ct);
+#pragma warning restore CA1304, CA1311, CA1862
+
+        // One SaveChanges, so a reader never sees the plan empty and a failure leaves it as it was.
+        var kept = existing.Where(row => row.Plan == plan && wanted.Remove(row.Feature)).ToHashSet();
+        db.PlanFeatures.RemoveRange(existing.Where(row => !kept.Contains(row)));
+        foreach (var feature in wanted)
             db.PlanFeatures.Add(new PlanFeatureRow { Plan = plan, Feature = feature });
-        }
 
         await db.SaveChangesAsync(ct);
     }
@@ -104,9 +113,15 @@ public sealed class EfFeatureEntitlementStore(
     public async Task ClearOverrideAsync(Guid tenantId, string feature, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
-        await db.FeatureOverrides
-            .Where(o => o.TenantId == tenantId && o.Feature == feature)
-            .ExecuteDeleteAsync(ct);
+        db.FeatureOverrides.RemoveRange(await OverrideRowsAsync(db, tenantId, feature, ct));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task<List<FeatureOverrideRow>> OverrideRowsAsync(
+        AuthorizationStoreDbContextBase db, Guid tenantId, string feature, CancellationToken ct)
+    {
+        var rows = await db.FeatureOverrides.Where(o => o.TenantId == tenantId).ToListAsync(ct);
+        return rows.Where(o => string.Equals(o.Feature, feature, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     private async Task SetOverrideAsync(
@@ -115,8 +130,8 @@ public sealed class EfFeatureEntitlementStore(
         ArgumentException.ThrowIfNullOrWhiteSpace(feature);
 
         await using var db = await factory.CreateDbContextAsync(ct);
-        var existing = await db.FeatureOverrides.FindAsync([tenantId, feature], ct);
-        if (existing is null)
+        var existing = await OverrideRowsAsync(db, tenantId, feature, ct);
+        if (existing.Count == 0)
             db.FeatureOverrides.Add(new FeatureOverrideRow
             {
                 TenantId = tenantId,
@@ -124,7 +139,7 @@ public sealed class EfFeatureEntitlementStore(
                 Enabled = enabled,
             });
         else
-            existing.Enabled = enabled;
+            existing.ForEach(row => row.Enabled = enabled);
 
         await db.SaveChangesAsync(ct);
     }

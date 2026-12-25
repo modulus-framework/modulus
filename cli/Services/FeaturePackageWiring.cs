@@ -14,7 +14,11 @@ internal sealed record FeaturePackage(
     string SettingsSection,
     string[] ProductionSettings,
     string[]? DevelopmentSettings,
-    string[] Hints);
+    string[] Hints)
+{
+    /// <summary>Settings for <c>appsettings.Testing.json</c>, for a package that refuses to register without them.</summary>
+    public string[]? TestingSettings { get; init; }
+}
 
 internal static class FeaturePackageWiring
 {
@@ -44,14 +48,20 @@ internal static class FeaturePackageWiring
             ["Storage:AccessKey and Storage:SecretKey are secrets (user secrets or the environment); with none, the AWS default credential chain is used."]),
         "azure" => Build("Synvro.Modulus.Storage.AzureBlobs", "File storage (Azure Blob Storage)", ["using Modulus.Storage;"],
             ["builder.Services.AddAzureBlobFileStorage(builder.Configuration);"], "AddAzureBlobFileStorage(", "Storage",
-            ["\"Provider\": \"AzureBlob\",", "\"BucketName\": \"replace-with-your-container\""], null,
-            ["Storage:ConnectionString is a secret (user secrets or the environment)."]),
+            ["\"Provider\": \"AzureBlob\",", "\"BucketName\": \"replace-with-your-container\""], [AzuriteConnection],
+            ["Storage:ConnectionString is a secret (user secrets or the environment). The host does not start without it.",
+             "Development and Testing point at the Azurite emulator (UseDevelopmentStorage=true)."])
+            with
+        { TestingSettings = [AzuriteConnection] },
         "gcs" => Build("Synvro.Modulus.Storage.GoogleCloud", "File storage (Google Cloud Storage)", ["using Modulus.Storage;"],
             ["builder.Services.AddGoogleCloudFileStorage(builder.Configuration);"], "AddGoogleCloudFileStorage(", "Storage",
             ["\"Provider\": \"GoogleCloud\",", "\"BucketName\": \"replace-with-your-bucket\""], null,
             ["Authentication uses Google application default credentials."]),
         _ => throw new ArgumentException("--provider must be s3, azure or gcs."),
     };
+
+    // The public emulator shorthand, not a credential: the Azure registration throws at startup without a connection string.
+    private const string AzuriteConnection = "\"ConnectionString\": \"UseDevelopmentStorage=true\"";
 
     public static FeaturePackage Jobs() => Build("Synvro.Modulus.BackgroundJobs.Quartz", "Background jobs (Quartz)", ["using Modulus.BackgroundJobs.Quartz;"],
         ["builder.Services.AddQuartzJobScheduler();"], "AddQuartzJobScheduler(", "",
@@ -88,12 +98,15 @@ internal static class FeaturePackageWiring
         return text;
     }
 
-    /// <summary>The settings file with the package's section added (unchanged when the section exists or the package has none).</summary>
+    /// <summary>The settings file with the package's settings added; keys already set are kept.</summary>
     public static string EnsureSettings(string json, FeaturePackage feature, bool development)
+        => EnsureSettings(json, feature, development ? feature.DevelopmentSettings : feature.ProductionSettings);
+
+    /// <summary>The same for the given lines, such as <see cref="FeaturePackage.TestingSettings"/>.</summary>
+    public static string EnsureSettings(string json, FeaturePackage feature, string[]? lines)
     {
-        var lines = development ? feature.DevelopmentSettings : feature.ProductionSettings;
         if (feature.SettingsSection.Length == 0 || lines is null || lines.Length == 0)
             return json;
-        return WebhooksWiring.EnsureTopLevelSection(json, feature.SettingsSection, lines);
+        return WebhooksWiring.EnsureSectionKeys(json, feature.SettingsSection, lines);
     }
 }

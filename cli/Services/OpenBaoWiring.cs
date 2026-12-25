@@ -84,7 +84,8 @@ internal static class OpenBaoWiring
 
         lines.Add("  }");
         lines.Add("}");
-        return WebhooksWiring.EnsureTopLevelSection(json, "Secrets", lines);
+        // Secrets may already hold another provider (Azure Key Vault); an OpenBao section of the app's own is left as it is.
+        return HasOpenBaoSettings(json) ? json : WebhooksWiring.EnsureSectionKeys(json, "Secrets", lines);
     }
 
     /// <summary>
@@ -109,7 +110,8 @@ internal static class OpenBaoWiring
             "  }",
             "}",
         };
-        return WebhooksWiring.EnsureTopLevelSection(json, "Secrets", lines);
+        // Secrets may already hold another provider (Azure Key Vault); an OpenBao section of the app's own is left as it is.
+        return HasOpenBaoSettings(json) ? json : WebhooksWiring.EnsureSectionKeys(json, "Secrets", lines);
     }
 
     /// <summary>Whether the settings file already has the OpenBao section (so the caller can tell the user to merge by hand).</summary>

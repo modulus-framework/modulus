@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using System.Text.Json;
 using Modulus.Cli.Services;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -131,17 +131,16 @@ internal static class StoreModuleInstaller
         return spec.EndpointUsing is null ? text : WebhooksWiring.EnsureUsing(text, spec.EndpointUsing);
     }
 
-    /// <summary>Adds <c>ConnectionStrings:{key}</c> when the file has a <c>ConnectionStrings</c> section without it (text edit).</summary>
+    /// <summary>
+    /// Adds <c>ConnectionStrings:{key}</c>, creating the section when the file has none. Only that section is searched: a settings
+    /// section with the module's name (<c>Localization</c>, say) is not its connection string.
+    /// </summary>
     internal static string EnsureConnection(string json, string key, string connection)
     {
-        if (Regex.IsMatch(json, $"\"{key}\"\\s*:"))
-            return json;
-        var section = Regex.Match(json, "\"ConnectionStrings\"\\s*:\\s*\\{");
-        if (!section.Success)
-            return WebhooksWiring.EnsureTopLevelSection(json, "ConnectionStrings", [$"\"{key}\": \"{connection.Replace("\\", "\\\\")}\""]);
-        var nl = WebhooksWiring.NewLine(json);
-        var line = $"{nl}    \"{key}\": \"{connection.Replace("\\", "\\\\")}\",";
-        return json.Insert(section.Index + section.Length, line);
+        var added = WebhooksWiring.EnsureConnectionString(json, key, connection);
+        return added != json
+            ? added
+            : WebhooksWiring.EnsureTopLevelSection(json, "ConnectionStrings", [$"\"{key}\": {JsonSerializer.Serialize(connection)}"]);
     }
 
     private static void Write(string template, StoreModel model, string path, List<string> written, ModuleDiscovery.AppInventory app)

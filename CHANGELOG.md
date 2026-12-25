@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Feature entitlements stored in the database (security).** Feature and plan names were compared case-sensitively on PostgreSQL and SQLite, so an override that turned a feature off in another casing was ignored and the plan kept it on. Names are now case-insensitive, "off" wins, and redefining a plan no longer leaves it empty for a moment.
+- **CLI `add-storage`, `add-openbao`:** when `appsettings.json` already had the section (`Storage:IsolateTenants` in every multi-company app, `Secrets` after `add-keyvault`), the new settings were silently left out. A multi-company app then refused to start after `add-storage`. **Upgrade note:** if you ran either command on such an app, run it again.
+- **CLI `add-storage --provider azure`:** the generated app could not start, or run its tests, until a connection string was supplied. Development and Testing settings now point at the Azurite emulator; production settings are unchanged.
+- **CLI `add-media`, `add-notifications`, `add-localization`:** no connection string was added when the file had a settings section of the same name, such as `Localization`.
+- **Localizer:** a translation with a malformed placeholder threw instead of returning the text.
+- **CLI `module`:** reported 4 projects added instead of 5.
+
 - **CLI:** an unknown or mistyped option was ignored, so `modulus app Shop --databse PostgreSQL` created a SQLite app. It is now an error. **Upgrade note:** a script that passes an option the command does not have now fails.
 - **CLI:** `modulus app` printed garbled characters in its title and comments, `--quiet` did not silence the file lists of the `add-*` and `generate-*` commands, and symbols could be garbled on a non-UTF-8 console.
 - **Messaging EF inbox with a retrying database.** With `EnableRetryOnFailure` (set by the Modulus SQL Server, PostgreSQL and MySQL providers), every message consumed through the EF inbox failed with "does not support user-initiated transactions" and went to `_error`. Published packages up to 3.5.0 have this; replay the parked messages after upgrading. A custom `IConsumeUnitOfWork` can override the new `Execute` to do the same.

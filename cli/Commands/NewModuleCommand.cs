@@ -91,12 +91,10 @@ internal sealed class NewModuleCommand : Command<NewModuleCommand.Settings>
         var slnx = SolutionHelper.FindSolution(outputBase);
         if (slnx is not null)
         {
-            foreach (var rel in NewAppCommand.ModuleProjectPaths(rootNs, moduleName))
-            {
-                var absInSln = rel.Replace('\\', '/');
-                SolutionHelper.AddProject(slnx, absInSln);
-            }
-            Ux.Success($"Added 4 projects to solution", Path.GetFileName(slnx));
+            var projects = NewAppCommand.ModuleProjectPaths(rootNs, moduleName).ToList();
+            foreach (var rel in projects)
+                SolutionHelper.AddProject(slnx, rel.Replace('\\', '/'));
+            Ux.Success($"Added {projects.Count} projects to solution", Path.GetFileName(slnx));
         }
 
         AnsiConsole.WriteLine();

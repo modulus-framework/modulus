@@ -69,9 +69,22 @@ public sealed class OpenBaoWiringTests
     }
 
     [Fact]
-    public void An_existing_secrets_section_is_kept()
+    public void An_existing_secrets_section_keeps_its_values_and_gains_OpenBao()
     {
         const string existing = "{\n  \"Secrets\": { \"RuntimeReadOnly\": false }\n}\n";
+
+        foreach (var result in new[] { OpenBaoWiring.EnsureProductionSettings(existing, "kubernetes"), OpenBaoWiring.EnsureDevelopmentSettings(existing) })
+        {
+            var secrets = WebhooksWiringTests.Parse(result).GetProperty("Secrets");
+            secrets.GetProperty("RuntimeReadOnly").GetBoolean().Should().BeFalse();
+            secrets.GetProperty("OpenBao").GetProperty("Address").GetString().Should().NotBeNullOrEmpty();
+        }
+    }
+
+    [Fact]
+    public void An_existing_OpenBao_section_is_left_as_it_is()
+    {
+        const string existing = "{\n  \"Secrets\": { \"OpenBao\": { \"Address\": \"https://bao.example\" } }\n}\n";
 
         OpenBaoWiring.EnsureProductionSettings(existing, "kubernetes").Should().Be(existing);
         OpenBaoWiring.EnsureDevelopmentSettings(existing).Should().Be(existing);
