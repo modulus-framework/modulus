@@ -695,14 +695,14 @@ builder.Services.AddModulusAiConnector(builder.Configuration, ai => ai
     .AddEntityChangeHistoryCapability());                  // Modulus.Audit.EntityChange.List
 ```
 
-- [x] **Extraction** (`GET /extract?appInstanceId=&resourceType=&cursor=&limit=`, `GET /changes?appInstanceId=&since=&limit=`).
+- [x] **Extraction** (`GET /extract?resourceType=&cursor=&limit=`, `GET /changes?since=&limit=`).
   - **Opting in.** Put `[AiIndexed("Module.Entity")]` (from Core) on an entity. The startup check refuses the entity
     unless both hold:
     - the resource type has an `[AiResource]` lookup;
     - the entity's `Id` type matches the lookup's id type.
   - **Who reads.** Ingestion has no user.
-    - The platform authenticates with its API key only and names the instance in `appInstanceId`. That instance must
-      be configured, or the call gets `403` and is audited.
+    - The platform authenticates with its API key and a service envelope, which names the app instance. An instance
+      that is not configured gets `401` and is audited.
     - The connector then runs as the **indexing identity** (`AiIndexer`) in the instance's company. Its roles are
       `Ai:Connector:Indexing:Roles` (default `AiIndexer`), optionally with a `ServiceUserId`.
     - The app's grant store decides what the index may hold, so grant that role the entities' read permissions.

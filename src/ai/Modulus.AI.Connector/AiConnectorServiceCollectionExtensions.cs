@@ -213,6 +213,9 @@ internal sealed class AiConnectorOptionsValidator(Modulus.Core.Abstractions.IDis
         if (options.Instances.Select(i => i.SigningAlgorithm ?? options.Platform.SigningAlgorithm)
             .Any(a => !AiEnvelopeValidator.Algorithms.Contains(a, StringComparer.Ordinal)))
             failures.Add("Ai:Connector: SigningAlgorithm must be ES256 or ML-DSA-65.");
+        if (!System.Security.Cryptography.MLDsa.IsSupported
+            && options.Instances.Any(i => (i.SigningAlgorithm ?? options.Platform.SigningAlgorithm) == "ML-DSA-65"))
+            failures.Add("Ai:Connector: ML-DSA-65 is not available on this system (it needs OpenSSL 3.5 or a current Windows).");
         if (options.Platform.KeyRefreshInterval <= TimeSpan.Zero || options.Platform.KeyRefreshInterval > TimeSpan.FromMinutes(10))
             failures.Add("Ai:Connector:Platform:KeyRefreshInterval must be positive and at most 10 minutes.");
         if (options.Platform.MaxEnvelopeLifetime <= TimeSpan.Zero || options.Platform.RevocationMaxBackoff <= TimeSpan.Zero)

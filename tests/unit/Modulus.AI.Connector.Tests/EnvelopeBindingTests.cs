@@ -113,6 +113,9 @@ public sealed class EnvelopeBindingTests
     [Fact]
     public async Task An_instance_accepts_only_its_configured_algorithm()
     {
+        if (!System.Security.Cryptography.MLDsa.IsSupported)
+            return; // The host refuses to start with ML-DSA where it is unavailable.
+
         await using var host = await ConnectorTestHost.StartAsync(s => s["Ai:Connector:Instances:0:SigningAlgorithm"] = "ML-DSA-65");
 
         var response = await host.PostAsync(Search, "{}");

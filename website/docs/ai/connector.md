@@ -22,6 +22,10 @@ app.MapModulusAiConnector();        // /_ai/connector/*, after UseAuthentication
 
 Without a user resolver, every user call is refused. Set `Ai:Connector` for the company and instance settings. Keep `Platform:ApiKey` and `Platform:WebhookSecret` in user secrets or the environment.
 
+## Authentication
+
+Every call from the platform carries its API key and a short-lived signed envelope (`AiPlatform-Envelope`) that is good for that one request: it is bound to the method, path and body, and a replay is refused. Each app instance accepts one signing algorithm, `ES256` (default) or `ML-DSA-65`. `ML-DSA-65` needs OpenSSL 3.5 or a current Windows; the app does not start if it is configured where it is unavailable.
+
 ## Exposing a query
 
 Mark a read query with `[AiCapability]`. For a single-record lookup, add `[AiResource]`:
@@ -43,9 +47,9 @@ To make an entity searchable, mark it with `[AiIndexed("Catalog.Product")]`. It 
 - a `[AiResource]` lookup for the type;
 - a client-generated key (`Guid.CreateVersion7()`). Store-generated keys are not supported, because the id does not exist when the change is recorded.
 
-The platform calls `GET /extract` and `GET /changes` with its API key and an `?appInstanceId=` value. The calls run as the identity in `Ai:Connector:Indexing:Roles` (default `AiIndexer`), so grant that role the read permissions of the indexed entities.
+The platform calls `GET /extract` and `GET /changes` with a service envelope, which names the app instance. The calls run as the identity in `Ai:Connector:Indexing:Roles` (default `AiIndexer`), so grant that role the read permissions of the indexed entities.
 
-Deletes become tombstones. Change hints are optional: they send a signed notification with an id and timestamp, never data.
+Deletes become tombstones. A change cursor older than the journal keeps (30 days by default) gets `410 CURSOR_EXPIRED`, and the platform extracts again. Change hints are optional: they send a signed notification (RFC 9421) with an id and timestamp, never data.
 
 ## Generated search and calculation
 

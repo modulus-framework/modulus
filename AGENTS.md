@@ -1732,8 +1732,9 @@ platform package; the platform is read-only, so only queries are exposed. The pl
 - `Platform:RevocationSpoolFile` journals unacknowledged revocation signals across restarts; with an `IDistributedLock` registered (Redis) envelope replays are refused cluster-wide.
 - API keys are stored as hashes (`AiApiKeys.Hash`); `Platform:ApiKey` is a secret (user secrets / environment).
 - **Index (6b).**
-  - Endpoints: `GET /extract` and `GET /changes`. The platform calls them with its **API key only**, plus
-    `?appInstanceId=`, which must be a configured instance (otherwise `403`).
+  - Every call carries the API key and a signed envelope bound to its method, path and body (`ES256` or `ML-DSA-65`,
+    one per instance). `GET /extract` and `GET /changes` use a **service** envelope, which names the app instance.
+  - A change cursor the journal purge may have overtaken is `410 CURSOR_EXPIRED`.
   - They run as the indexing identity: the roles in `Ai:Connector:Indexing:Roles` (default `AiIndexer`), in that
     instance's company. Grant those roles the read permissions of the indexed entities. A type the identity cannot
     read fails `/extract` with `DENIED`.
@@ -1760,7 +1761,7 @@ platform package; the platform is read-only, so only queries are exposed. The pl
   `Platform:WebhookSecret` (`whsec_…`, a secret).
   - The connector polls the journal head and posts a signed `{ appInstanceId, eventId, occurredAt }`. It never sends
     data.
-  - Signing follows Standard Webhooks.
+  - Signing is an RFC 9421 HTTP message signature (`hmac-sha256`); the secret is at least 32 bytes.
   - A hint the platform refuses is resent on the next check; the platform still polls `/changes`.
 - **Generated capabilities.** `[AiQueryable("Module.Entity", description, permission, Fields = [...])]` generates
   `{Type}.Search` and `{Type}.Calculate`.
