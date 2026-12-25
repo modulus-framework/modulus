@@ -6548,19 +6548,21 @@ A second review pass, after release 3.5.0.
   segregation-of-duties rule needs `authorization:grant-any`.
 - [x] Step-up now also applies to the data scope bypass, shop-floor account creation, role assignment through invitations
   and imports, and the AI connector's generated queries.
-- [x] SCIM cannot change the e-mail address of an account that holds a role outside `Identity:Scim:ManagedRoles`. Limit: it
-  looks at roles only, so an account given permissions directly is not covered; trust a SCIM client accordingly. With
-  `ManagedRoles` set to `*`, every account stays changeable.
-- [x] The concurrent-session limit and the one-pending-request-per-document rule are serialized in the process, and across
-  replicas by `IDistributedLock` when one is registered. Limit: without one, two replicas can still race. No schema change.
+- [x] SCIM cannot change the e-mail address of an account that holds a role outside `Identity:Scim:ManagedRoles`, or
+  grants, delegations or positions of its own (`IDirectAuthorityProbe`, registered by the EF authorization store).
+- [x] The concurrent-session limit and the one-pending-request-per-document rule hold across replicas: a database row lock
+  (the user's row; the approval chains of the document type). No schema change and no distributed lock needed. A custom
+  `IApprovalRequestStore` should override `TryAddAsync`.
+- [x] Record shares name a record by its full type name. Older shares by short name still count until they expire.
+- [x] An ordered consumer's delayed redelivery keeps its place: the bus waits out delays up to five minutes on transports
+  that cannot keep it themselves.
+- [x] Inside a company, the analytics management endpoints reach that company's records only; freshness is refused there.
 
 **Accepted limits**
 
-- `analytics:manage` covers every company. It is already Critical (no wildcard confers it); do not grant it to a company role.
-- Record sharing names a record by its short class name and id, so two classes with the same name in different modules
-  share grants when their ids collide. Using the full name orphans the live shares.
-- An ordered consumer's delayed redelivery keeps its place in the partition only on PostgreSQL. On RabbitMQ and in-memory,
-  later messages of the partition run first.
+- On RabbitMQ and in-memory, an ordered redelivery delayed more than five minutes runs after later messages of its
+  partition. A wait cut short by a restart redelivers at once.
+- `analytics:manage` held at host level still covers every company. It is for platform operators.
 
 **Review coverage** (selected paths, not every line)
 

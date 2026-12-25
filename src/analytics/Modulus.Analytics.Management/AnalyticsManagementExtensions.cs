@@ -87,6 +87,11 @@ public static class AnalyticsManagementExtensions
             }
 
             var rows = db.AnalyticsDeliveries.AsNoTracking();
+            if (access.Company is { } company)
+            {
+                rows = rows.Where(d => d.TenantId == company);
+            }
+
             var pending = await rows.CountAsync(d => d.DeliveredAt == null && d.DeadLetteredAt == null, ct);
             var delivered = await rows.CountAsync(d => d.DeliveredAt != null, ct);
             var dead = await rows.CountAsync(d => d.DeadLetteredAt != null, ct);
@@ -119,6 +124,11 @@ public static class AnalyticsManagementExtensions
                 return Forbidden();
             }
 
+            if (!access.TryLimit(request.TenantIds, out var tenantIds))
+            {
+                return Forbidden();
+            }
+
             if (request.TenantIds is { Length: > MaxBackfillTenants })
             {
                 return Results.BadRequest($"At most {MaxBackfillTenants} tenants per request; omit TenantIds to cover every tenant.");
@@ -126,12 +136,12 @@ public static class AnalyticsManagementExtensions
 
             try
             {
-                var report = await reconciler.ReconcileAsync(request.Dataset, request.Version, request.TenantIds, ct);
+                var report = await reconciler.ReconcileAsync(request.Dataset, request.Version, tenantIds, ct);
                 loggerFactory.CreateLogger("Modulus.Analytics.Management").LogInformation(
                     "Analytics reconciliation of {Dataset}.v{Version} by {User}: {Results} comparison(s), {Errors} error(s), clean={Clean}.",
                     request.Dataset, request.Version, currentUser.UserId?.ToString() ?? "unknown", report.Results.Count, report.Errors.Count, report.IsClean);
                 AnalyticsAudit.Record(services, "reconciliation.run", currentUser.UserId?.ToString(), $"dataset:{request.Dataset}.v{request.Version}",
-                    ("tenants", request.TenantIds is null ? "all" : request.TenantIds.Length), ("comparisons", report.Results.Count),
+                    ("tenants", tenantIds is null ? "all" : tenantIds.Length), ("comparisons", report.Results.Count),
                     ("errors", report.Errors.Count), ("clean", report.IsClean));
                 return Results.Ok(report);
             }
@@ -173,7 +183,9 @@ public static class AnalyticsManagementExtensions
         group.MapGet("/freshness", async (ClaimsPrincipal user, AnalyticsAccess access, IAnalyticsFreshnessReader reader, CancellationToken ct) =>
         {
             var scope = await access.ScopeAsync(user);
-            if (!scope.Any)
+
+            // Freshness is measured over every company's records, so it is not shown from inside one.
+            if (!scope.Any || access.Company is not null)
             {
                 return Forbidden();
             }
@@ -195,6 +207,11 @@ public static class AnalyticsManagementExtensions
             var p = Math.Max(1, page ?? 1);
             var ps = pageSize is >= 1 and <= 1000 ? pageSize.Value : 20;
             var query = db.AnalyticsDeliveries.AsNoTracking().Where(d => d.DeadLetteredAt != null);
+            if (access.Company is { } company)
+            {
+                query = query.Where(d => d.TenantId == company);
+            }
+
             if (!scope.IsGlobal)
             {
                 var allowed = scope.Datasets.ToArray();
@@ -229,7 +246,9 @@ public static class AnalyticsManagementExtensions
             var row = await db.AnalyticsDeliveries.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id && d.DeadLetteredAt != null, ct);
 
             // A dataset the caller may not manage looks exactly like a record that does not exist.
-            return row is null || !scope.Allows(row.Dataset) ? Results.NotFound() : Results.Ok(ToModel(row));
+            return row is null || !scope.Allows(row.Dataset) || (access.Company is { } company && row.TenantId != company)
+                ? Results.NotFound()
+                : Results.Ok(ToModel(row));
         })
         .WithSummary("Get one dead-lettered analytics record (metadata and error only)");
 
@@ -255,6 +274,11 @@ public static class AnalyticsManagementExtensions
                 return Forbidden();
             }
 
+            if (!access.TryLimit(request.TenantIds, out var tenantIds))
+            {
+                return Forbidden();
+            }
+
             if (request.TenantIds is { Length: > MaxBackfillTenants })
             {
                 return Results.BadRequest($"At most {MaxBackfillTenants} tenants per request; omit TenantIds to cover every tenant.");
@@ -262,13 +286,13 @@ public static class AnalyticsManagementExtensions
 
             try
             {
-                var report = await checker.CheckAsync(request.Dataset, request.Version, request.TenantIds, ct);
+                var report = await checker.CheckAsync(request.Dataset, request.Version, tenantIds, ct);
                 var findings = report.Results.Sum(r => r.Findings.Count);
                 loggerFactory.CreateLogger("Modulus.Analytics.Management").LogInformation(
                     "Analytics quality check of {Dataset}.v{Version} by {User}: {Results} result(s), {Findings} finding(s), {Errors} error(s).",
                     request.Dataset, request.Version, currentUser.UserId?.ToString() ?? "unknown", report.Results.Count, findings, report.Errors.Count);
                 AnalyticsAudit.Record(services, "quality.check", currentUser.UserId?.ToString(), $"dataset:{request.Dataset}.v{request.Version}",
-                    ("tenants", request.TenantIds is null ? "all" : request.TenantIds.Length), ("results", report.Results.Count),
+                    ("tenants", tenantIds is null ? "all" : tenantIds.Length), ("results", report.Results.Count),
                     ("findings", findings), ("errors", report.Errors.Count));
                 return Results.Ok(report);
             }
@@ -309,6 +333,11 @@ public static class AnalyticsManagementExtensions
 
             // Only the records of datasets the caller may manage are replayed; the rest count as not found, so an id of another dataset reveals nothing.
             var candidates = db.AnalyticsDeliveries.Where(d => ids.Contains(d.Id) && d.DeadLetteredAt != null);
+            if (access.Company is { } company)
+            {
+                candidates = candidates.Where(d => d.TenantId == company);
+            }
+
             if (!scope.IsGlobal)
             {
                 var allowed = scope.Datasets.ToArray();
@@ -356,6 +385,11 @@ public static class AnalyticsManagementExtensions
             var days = Math.Max(0, beforeDays ?? 30);
             var cutoff = clock.GetUtcNow().UtcDateTime.AddDays(-days);
             var doomed = db.AnalyticsDeliveries.Where(d => d.DeadLetteredAt != null && d.DeadLetteredAt < cutoff);
+            if (access.Company is { } company)
+            {
+                doomed = doomed.Where(d => d.TenantId == company);
+            }
+
             if (!string.IsNullOrWhiteSpace(dataset))
             {
                 doomed = doomed.Where(d => d.Dataset == dataset);
@@ -392,6 +426,11 @@ public static class AnalyticsManagementExtensions
                 return Forbidden();
             }
 
+            if (!access.TryLimit(request.TenantIds, out var tenantIds))
+            {
+                return Forbidden();
+            }
+
             if (request.TenantIds is { Length: > MaxBackfillTenants })
             {
                 return Results.BadRequest($"At most {MaxBackfillTenants} tenants per request; omit TenantIds to cover every tenant.");
@@ -401,12 +440,12 @@ public static class AnalyticsManagementExtensions
             try
             {
                 var result = await manager.StartAsync(
-                    request.Dataset, request.Version, request.TenantIds, request.Restart, who, ct, request.Incremental ? AnalyticsRunKind.Incremental : AnalyticsRunKind.Backfill);
+                    request.Dataset, request.Version, tenantIds, request.Restart, who, ct, request.Incremental ? AnalyticsRunKind.Incremental : AnalyticsRunKind.Backfill);
                 loggerFactory.CreateLogger("Modulus.Analytics.Management").LogInformation(
                     "Analytics {Kind} of {Dataset}.v{Version} started by {User}: {Created} created, {Restarted} restarted, {Skipped} skipped, {NotEntitled} not entitled, {Offboarded} offboarded.",
                     request.Incremental ? "incremental sync" : "backfill", request.Dataset, request.Version, who, result.Created, result.Restarted, result.Skipped, result.NotEntitled, result.Offboarded);
                 AnalyticsAudit.Record(services, request.Incremental ? "incremental.start" : "backfill.start", who, $"dataset:{request.Dataset}.v{request.Version}",
-                    ("tenants", request.TenantIds is null ? "all" : request.TenantIds.Length), ("restart", request.Restart), ("created", result.Created),
+                    ("tenants", tenantIds is null ? "all" : tenantIds.Length), ("restart", request.Restart), ("created", result.Created),
                     ("restarted", result.Restarted), ("skipped", result.Skipped), ("notEntitled", result.NotEntitled), ("offboarded", result.Offboarded));
                 return Results.Ok(result);
             }
@@ -419,7 +458,8 @@ public static class AnalyticsManagementExtensions
 
         // GET /analytics/backfills?dataset=...&status=Running&take=100 (a dataset-scoped caller sees only their datasets)
         group.MapGet("/backfills", async (
-            string? dataset, string? status, int? take, ClaimsPrincipal user, AnalyticsAccess access, AnalyticsBackfillManager manager, CancellationToken ct) =>
+            string? dataset, string? status, int? take, ClaimsPrincipal user, AnalyticsAccess access, AnalyticsBackfillManager manager,
+            ModulusAnalyticsDbContext db, CancellationToken ct) =>
         {
             var scope = await access.ScopeAsync(user);
             if (!scope.Any)
@@ -438,7 +478,33 @@ public static class AnalyticsManagementExtensions
                 parsed = value;
             }
 
-            var runs = await manager.ListAsync(dataset, parsed, take ?? 100, ct, scope.IsGlobal ? null : scope.Datasets);
+            IReadOnlyList<AnalyticsBackfillRun> runs;
+            if (access.Company is { } company)
+            {
+                var query = db.AnalyticsBackfillRuns.AsNoTracking().Where(r => r.TenantId == company);
+                if (!string.IsNullOrWhiteSpace(dataset))
+                {
+                    query = query.Where(r => r.Dataset == dataset);
+                }
+
+                if (parsed is { } wanted)
+                {
+                    query = query.Where(r => r.Status == wanted);
+                }
+
+                if (!scope.IsGlobal)
+                {
+                    var allowed = scope.Datasets.ToArray();
+                    query = query.Where(r => allowed.Contains(r.Dataset));
+                }
+
+                runs = await query.OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id).Take(Math.Clamp(take ?? 100, 1, 1000)).ToListAsync(ct);
+            }
+            else
+            {
+                runs = await manager.ListAsync(dataset, parsed, take ?? 100, ct, scope.IsGlobal ? null : scope.Datasets);
+            }
+
             return Results.Ok(runs.Select(r => new AnalyticsBackfillRunInfo(
                 r.Id, r.Dataset, r.SchemaVersion, r.TenantId, r.Kind.ToString(), r.Status.ToString(), r.RowsQueued, r.AttemptCount,
                 r.CreatedAt, r.UpdatedAt, r.CompletedAt, r.NextAttemptAt, r.LastError, r.RequestedBy)).ToList());
@@ -457,7 +523,8 @@ public static class AnalyticsManagementExtensions
             }
 
             var run = await manager.GetAsync(id, ct);
-            if (run is null || !scope.Allows(run.Dataset) || !await manager.CancelAsync(id, ct))
+            if (run is null || !scope.Allows(run.Dataset) || (access.Company is { } company && run.TenantId != company)
+                || !await manager.CancelAsync(id, ct))
             {
                 return Results.NotFound("No waiting or running run has that id.");
             }

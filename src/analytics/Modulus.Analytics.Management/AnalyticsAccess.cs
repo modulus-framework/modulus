@@ -2,6 +2,7 @@ namespace Modulus.Analytics.Management;
 
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Modulus.Core.Abstractions;
 
 /// <summary>Which datasets a caller may manage: all of them, or a named few.</summary>
 /// <param name="IsGlobal">Whether the caller holds <see cref="AnalyticsManagementExtensions.ManagePermission"/>, which covers every dataset and the cross-dataset views.</param>
@@ -19,8 +20,27 @@ internal sealed record AnalyticsScope(bool IsGlobal, IReadOnlySet<string> Datase
 /// Decides what a caller may do. <c>analytics:manage</c> covers everything. <c>analytics:manage:{dataset}</c> covers one dataset: the caller may start
 /// and cancel its runs, reconcile it, replay and purge its dead letters, and sees only that dataset in every listing. Both are critical permissions.
 /// </summary>
-internal sealed class AnalyticsAccess(IAuthorizationService authorization, IAnalyticsDatasetCatalog catalog)
+internal sealed class AnalyticsAccess(IAuthorizationService authorization, IAnalyticsDatasetCatalog catalog, ICurrentTenant? tenant = null)
 {
+    /// <summary>
+    /// The company the caller is working in, whose records are then the only ones they reach; <see langword="null"/> for
+    /// the host and for single-company applications, which reach every company.
+    /// </summary>
+    public Guid? Company => tenant?.TenantId;
+
+    /// <summary>Narrows a request's companies to the caller's own. False when it names another company.</summary>
+    public bool TryLimit(Guid[]? requested, out Guid[]? allowed)
+    {
+        allowed = requested;
+        if (Company is not { } own)
+        {
+            return true;
+        }
+
+        allowed = [own];
+        return requested is null || requested.All(id => id == own);
+    }
+
     /// <summary>Works out what <paramref name="user"/> may manage across the registered datasets.</summary>
     public async Task<AnalyticsScope> ScopeAsync(ClaimsPrincipal user)
     {

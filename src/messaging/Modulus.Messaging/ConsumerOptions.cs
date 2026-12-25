@@ -36,8 +36,9 @@ public sealed class ConsumerOptions
 
     /// <summary>
     /// Handle messages strictly in send order per partition (FR-14): by <see cref="PartitionKeyAttribute"/>, or the
-    /// endpoint as one partition. A message retried in process keeps its place. After a delayed redelivery it keeps its
-    /// place only on the PostgreSQL transport; on the others, later messages of the partition run before it. Priority does
+    /// endpoint as one partition. A message retried in process keeps its place, and so does a delayed redelivery: the
+    /// PostgreSQL transport keeps it in its row, and on the others the bus waits out delays up to five minutes while the
+    /// message holds its concurrency slot. Only a longer delay, on those others, lets later messages run first. Priority does
     /// not apply to an ordered consumer, because it would let a later message of the same partition overtake an earlier one.
     /// </summary>
     public bool? Ordered { get; set; }

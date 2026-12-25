@@ -7,6 +7,7 @@ using System.Text.Encodings.Web;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -71,6 +72,8 @@ public sealed class AnalyticsManagementApiTests : IAsyncLifetime
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("Test", null);
         builder.Services.AddModulusAuthorization(o => o.TrustPermissionClaims = true);
         builder.Services.AddSingleton<ISecurityAuditLog>(_audit);
+        builder.Services.AddScoped<ICurrentTenant>(sp => new HeaderTenant(sp.GetRequiredService<IHttpContextAccessor>()));
+        builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser>(_ => new FixedCurrentUser(Operator));
         builder.Services.AddDbContext<TestDb>(o => o.UseSqlite(_connection));
         builder.Services.AddSingleton<IAnalyticsSink>(new InMemoryAnalyticsSink());
@@ -681,6 +684,46 @@ public sealed class AnalyticsManagementApiTests : IAsyncLifetime
         (await ExistsAsync(old)).Should().BeFalse();
         (await ExistsAsync(recent)).Should().BeTrue();
         (await ExistsAsync(pendingOld)).Should().BeTrue("only dead letters are purged");
+    }
+
+    [Fact]
+    public async Task Inside_a_company_only_its_own_records_are_reached()
+    {
+        var mine = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var own = await SeedAsync(deadLettered: true, tenant: mine, deadLetteredDaysAgo: 40);
+        var foreign = await SeedAsync(deadLettered: true, tenant: other, deadLetteredDaysAgo: 40);
+        using var client = AsUser(Manage);
+        client.DefaultRequestHeaders.Add("X-Test-Tenant", mine.ToString());
+
+        var list = await client.GetStringAsync("/analytics/dead-letters");
+        list.Should().Contain(own.ToString()).And.NotContain(foreign.ToString());
+        (await client.GetAsync($"/analytics/dead-letters/{foreign}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.GetAsync("/analytics/freshness")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.PostAsJsonAsync("/analytics/backfills", new { dataset = "orders", version = 1, tenantIds = new[] { other } }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        await client.PostAsJsonAsync("/analytics/dead-letters/replay", new AnalyticsReplayRequest([foreign]));
+        (await RowAsync(foreign)).DeadLetteredAt.Should().NotBeNull();
+
+        (await client.DeleteAsync("/analytics/dead-letters/purge?beforeDays=30")).EnsureSuccessStatusCode();
+        (await ExistsAsync(own)).Should().BeFalse();
+        (await ExistsAsync(foreign)).Should().BeTrue();
+    }
+
+    private sealed class HeaderTenant(IHttpContextAccessor accessor) : ICurrentTenant
+    {
+        public Guid? TenantId
+            => Guid.TryParse(accessor.HttpContext?.Request.Headers["X-Test-Tenant"], out var id) ? id : null;
+
+        public string? TenantSlug => null;
+
+        public bool IsAvailable => TenantId is not null;
+
+        public bool IsHost => TenantId is null;
+
+        // The reconciler enters each company; this host has nothing to switch.
+        public IDisposable Change(Modulus.Core.Abstractions.TenantInfo? tenant) => new MemoryStream();
     }
 
     private HttpClient AsUser(string permissions)
