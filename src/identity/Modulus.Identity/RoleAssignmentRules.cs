@@ -15,11 +15,15 @@ internal static class RoleAssignmentRules
     /// True when the caller may assign <paramref name="roles"/>. With no roles there is nothing to grant. With no
     /// <see cref="ICurrentUser"/> registered the caller is a trusted background process, as for the field checks.
     /// </summary>
-    public static bool MayAssign(ICurrentUser? currentUser, IEnumerable<string>? roles)
+    public static bool MayAssign(ICurrentUser? currentUser, IEnumerable<string>? roles, IStepUpGate? stepUp = null)
     {
         if (roles is null || !roles.Any())
             return true;
 
-        return currentUser is null || currentUser.HasPermission(GrantAnyPermission);
+        return currentUser is null || Holds(currentUser, GrantAnyPermission, stepUp);
     }
+
+    /// <summary>The permission, and the fresh multi-factor sign-in it needs when step-up covers it.</summary>
+    public static bool Holds(ICurrentUser currentUser, string permission, IStepUpGate? stepUp)
+        => currentUser.HasPermission(permission) && (stepUp is null || stepUp.IsSatisfied(permission));
 }

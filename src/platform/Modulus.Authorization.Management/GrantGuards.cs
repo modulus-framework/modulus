@@ -62,6 +62,15 @@ internal static class GrantGuards
         return expanded;
     }
 
+    /// <summary>
+    /// The registered permissions a stored grant covers: a wildcard becomes everything under its prefix, critical and
+    /// retired ones included, because lifting a wildcard denial gives all of them back.
+    /// </summary>
+    public static IReadOnlyList<string> Covered(IPermissionRegistry registry, string permission)
+        => Modulus.Authorization.PermissionNames.IsWildcard(permission)
+            ? [.. registry.GetAll().Select(d => d.Permission).Where(p => p.StartsWith(permission[..^1], StringComparison.OrdinalIgnoreCase))]
+            : [permission];
+
     /// <summary>The permissions in <paramref name="permissions"/> the caller does not hold (BR-012: you can grant only what you have).</summary>
     public static async Task<List<string>> NotHeldAsync(
         ClaimsPrincipal caller, IAuthorizationService authorization, IEnumerable<string> permissions)

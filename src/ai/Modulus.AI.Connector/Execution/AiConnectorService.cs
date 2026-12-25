@@ -24,7 +24,8 @@ internal sealed partial class AiConnectorService(
     AiResultProjector projector,
     IOptions<ModulusAiConnectorOptions> options,
     ISecurityAuditLog audit,
-    ILogger<AiConnectorService> logger)
+    ILogger<AiConnectorService> logger,
+    IStepUpGate? stepUp = null)
 {
     private static readonly ConcurrentDictionary<Type, Func<IMediator, object, CancellationToken, Task<object?>>> Invokers = new();
 
@@ -250,7 +251,9 @@ internal sealed partial class AiConnectorService(
     private async Task<IResult> ExecuteGeneratedAsync(AiCapabilityDescriptor capability, JsonElement? args, CancellationToken ct)
     {
         var queryable = capability.Queryable!;
-        if (!currentUser.IsAuthenticated || !currentUser.HasPermission(queryable.Permission))
+        // The mediator asks the step-up gate for annotated queries; the generated ones must not be a way round it.
+        if (!currentUser.IsAuthenticated || !currentUser.HasPermission(queryable.Permission)
+            || (stepUp is not null && !stepUp.IsSatisfied(queryable.Permission)))
             throw new ForbiddenException(queryable.Permission);
         var source = services.GetService<IAiEntitySource>()
             ?? throw new InvalidOperationException("No AI entity source is registered.");

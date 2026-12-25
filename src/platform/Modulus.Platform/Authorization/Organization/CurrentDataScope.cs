@@ -16,9 +16,24 @@ using Modulus.Core.Abstractions;
 /// unrestricted and sees every unit (the deliberate cross-organization act).
 /// </para>
 /// </summary>
-public sealed class CurrentDataScope(ICurrentUser currentUser, IOrgScopeResolver resolver)
-    : ICurrentDataScope
+public sealed class CurrentDataScope : ICurrentDataScope
 {
+    private readonly ICurrentUser currentUser;
+    private readonly IOrgScopeResolver resolver;
+    private readonly IStepUpGate? stepUp;
+
+    /// <summary>A data scope that does not ask for step-up.</summary>
+    public CurrentDataScope(ICurrentUser currentUser, IOrgScopeResolver resolver)
+    {
+        this.currentUser = currentUser;
+        this.resolver = resolver;
+    }
+
+    /// <summary>A data scope whose bypass also needs the sign-in <paramref name="stepUp"/> asks of that permission.</summary>
+    public CurrentDataScope(ICurrentUser currentUser, IOrgScopeResolver resolver, IStepUpGate? stepUp)
+        : this(currentUser, resolver)
+        => this.stepUp = stepUp;
+
     /// <summary>
     /// The grant that lifts organizational row-scoping for a principal (e.g. a
     /// tenant-wide administrator or an all-org reporting role). Deny-by-default:
@@ -28,7 +43,8 @@ public sealed class CurrentDataScope(ICurrentUser currentUser, IOrgScopeResolver
 
     private Guid[]? _units;
 
-    public bool IsUnrestricted => currentUser.HasPermission(BypassPermission);
+    public bool IsUnrestricted
+        => currentUser.HasPermission(BypassPermission) && (stepUp is null || stepUp.IsSatisfied(BypassPermission));
 
     public IReadOnlyCollection<Guid> OrgUnitIds
         => _units ??= [.. resolver.Resolve(currentUser.UserId).Units];

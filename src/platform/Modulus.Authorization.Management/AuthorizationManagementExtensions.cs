@@ -287,20 +287,27 @@ public static partial class AuthorizationManagementExtensions
 
         group.MapDelete("/grants/{holderType}/{holder}/{permission}", async (
             string holderType, string holder, string permission, ClaimsPrincipal caller,
+            IPermissionRegistry registry, IAuthorizationService authorization,
             EfPermissionGrantStore store, IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
             ICurrentUser currentUser, CancellationToken ct) =>
         {
             if (!Enum.TryParse<GrantHolderType>(holderType, ignoreCase: true, out var type))
                 return InvalidEnum("holderType", holderType, typeof(GrantHolderType));
 
-            // BR-011: removing a deny that applies to yourself widens your own access just like a grant does.
-            if (GrantGuards.TargetsCaller(caller, type, holder))
+            var held = await store.GetGrantsForHolderAsync(type, holder, ct);
+            if (held.Any(g => g.Type is PermissionGrantType.Deny
+                    && string.Equals(g.Permission, permission, StringComparison.OrdinalIgnoreCase)))
             {
-                var own = await store.GetGrantsForHolderAsync(type, holder, ct);
-                if (own.Any(g => g.Type is PermissionGrantType.Deny
-                        && string.Equals(g.Permission, permission, StringComparison.OrdinalIgnoreCase)))
+                // BR-011: removing a deny that applies to yourself widens your own access just like a grant does.
+                if (GrantGuards.TargetsCaller(caller, type, holder))
                     return await RefuseAsync(auditWriter, currentUser, "Grant", $"{type}:{holder}",
                         "self-grant", "You cannot lift a denial that applies to yourself.", ct);
+
+                // BR-012: lifting a denial gives access back, so it needs the same authority as granting it.
+                var beyond = await GrantGuards.NotHeldAsync(caller, authorization, GrantGuards.Covered(registry, permission));
+                if (beyond.Count > 0)
+                    return await RefuseAsync(auditWriter, currentUser, "Grant", $"{type}:{holder}",
+                        "above-ceiling", $"You cannot lift a denial of permissions you do not hold: {string.Join(", ", beyond)}.", ct);
             }
 
             if (type is GrantHolderType.Role)
@@ -506,6 +513,7 @@ public static partial class AuthorizationManagementExtensions
 
         group.MapDelete("/scoped-grants/{id:guid}", async (
             Guid id, ClaimsPrincipal caller, EfPermissionGrantStore store,
+            IPermissionRegistry registry, IAuthorizationService authorization,
             IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
             ICurrentUser currentUser, CancellationToken ct) =>
         {
@@ -517,6 +525,13 @@ public static partial class AuthorizationManagementExtensions
             if (grant.Type is not PermissionGrantType.Allow && GrantGuards.TargetsCaller(caller, grant.HolderType, grant.Holder))
                 return await RefuseAsync(auditWriter, currentUser, "Grant", $"{grant.HolderType}:{grant.Holder}",
                     "self-grant", "You cannot lift a restriction or denial that applies to yourself.", ct);
+            if (grant.Type is not PermissionGrantType.Allow)
+            {
+                var beyond = await GrantGuards.NotHeldAsync(caller, authorization, GrantGuards.Covered(registry, grant.Permission));
+                if (beyond.Count > 0)
+                    return await RefuseAsync(auditWriter, currentUser, "Grant", $"{grant.HolderType}:{grant.Holder}",
+                        "above-ceiling", $"You cannot lift a restriction or denial of permissions you do not hold: {string.Join(", ", beyond)}.", ct);
+            }
 
             await store.RemoveScopedGrantAsync(id, ct);
             await EmitAuditAsync(auditWriter, observers, currentUser, "Grant", "ScopedRevoked",
@@ -1064,11 +1079,18 @@ public static partial class AuthorizationManagementExtensions
 
         group.MapPost("/sod/rules", async (
             SodRuleWriteRequest request, EfSodRuleStore store, IPermissionRegistry registry, ClaimsPrincipal caller,
+            IAuthorizationService authorization, IEnumerable<SodSeedConstraints> seeds,
             IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
             ICurrentUser currentUser, TimeProvider clock, CancellationToken ct) =>
         {
             if (InvalidSodRule(request, registry) is { } problem)
                 return problem;
+
+            // A stored rule replaces the one declared in code under its name, so it can weaken that rule.
+            var name = request.Name.Trim();
+            if (SeedRule(seeds, name) is { } seed && Weakens(seed, ToConstraint(request), request.IsEnabled ?? true)
+                && !await MayWeakenAsync(caller, authorization))
+                return await RefuseAsync(auditWriter, currentUser, "SodRule", name, "above-ceiling", WeakenRefusal, ct);
 
             var saved = await store.AddAsync(ToConstraint(request), request.IsEnabled ?? true, GrantGuards.UserIdOf(caller), clock.GetUtcNow(), ct);
             if (saved is null)
@@ -1079,12 +1101,18 @@ public static partial class AuthorizationManagementExtensions
         });
 
         group.MapPut("/sod/rules/{id:guid}", async (
-            Guid id, SodRuleWriteRequest request, EfSodRuleStore store, IPermissionRegistry registry,
+            Guid id, SodRuleWriteRequest request, EfSodRuleStore store, IPermissionRegistry registry, ClaimsPrincipal caller,
+            IAuthorizationService authorization,
             IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
             ICurrentUser currentUser, TimeProvider clock, CancellationToken ct) =>
         {
             if (InvalidSodRule(request, registry) is { } problem)
                 return problem;
+
+            if (await store.GetAsync(id, ct) is { IsEnabled: true } current
+                && Weakens(current.Constraint, ToConstraint(request), request.IsEnabled ?? true)
+                && !await MayWeakenAsync(caller, authorization))
+                return await RefuseAsync(auditWriter, currentUser, "SodRule", current.Constraint.Name, "above-ceiling", WeakenRefusal, ct);
 
             EfSodRuleStore.Stored? saved;
             try
@@ -1104,18 +1132,38 @@ public static partial class AuthorizationManagementExtensions
         });
 
         group.MapDelete("/sod/rules/{id:guid}", async (
-            Guid id, EfSodRuleStore store,
+            Guid id, EfSodRuleStore store, ClaimsPrincipal caller, IAuthorizationService authorization,
+            IEnumerable<SodSeedConstraints> seeds,
             IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
             ICurrentUser currentUser, CancellationToken ct) =>
         {
             if (await store.GetAsync(id, ct) is not { } existing)
                 return Results.Problem(detail: "Rule not found.", statusCode: StatusCodes.Status404NotFound);
 
+            // Removing an override brings back the rule declared in code, when that one covers as much nothing is lost.
+            var seed = SeedRule(seeds, existing.Constraint.Name);
+            if (existing.IsEnabled && (seed is null || Weakens(existing.Constraint, seed, true))
+                && !await MayWeakenAsync(caller, authorization))
+                return await RefuseAsync(auditWriter, currentUser, "SodRule", existing.Constraint.Name, "above-ceiling", WeakenRefusal, ct);
+
             await store.RemoveAsync(id, ct);
             await EmitAuditAsync(auditWriter, observers, currentUser, "SodRule", "Removed", existing.Constraint.Name, SodDetails(existing), ct);
             return Results.NoContent();
         });
     }
+
+    private const string WeakenRefusal =
+        $"Disabling, removing or narrowing a segregation-of-duties rule needs the {GrantAnyPermission} permission.";
+
+    private static async Task<bool> MayWeakenAsync(ClaimsPrincipal caller, IAuthorizationService authorization)
+        => (await authorization.AuthorizeAsync(caller, GrantAnyPermission)).Succeeded;
+
+    private static SodConstraint? SeedRule(IEnumerable<SodSeedConstraints> seeds, string name)
+        => seeds.SelectMany(s => s.Constraints).LastOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    // A rule forbids holding two of its permissions together, so it gets weaker when it is switched off or loses one.
+    private static bool Weakens(SodConstraint before, SodConstraint after, bool enabled)
+        => !enabled || before.MutuallyExclusive.Except(after.MutuallyExclusive, StringComparer.OrdinalIgnoreCase).Any();
 
     private static IResult? InvalidSodRule(SodRuleWriteRequest request, IPermissionRegistry registry)
     {
@@ -1443,7 +1491,7 @@ public static partial class AuthorizationManagementExtensions
             Results.Ok(store.All()));
 
         group.MapPost("/delegations", async (
-            DelegationWriteRequest request, ClaimsPrincipal caller,
+            DelegationWriteRequest request, ClaimsPrincipal caller, IAuthorizationService authorization,
             EfDelegationStore store, IPermissionRegistry registry, PermissionResolver resolver,
             [FromServices] IUserRoleDirectory? roleDirectory, IOptions<AuthorizationManagementOptions> limits, TimeProvider clock,
             IAuthorizationAuditWriter auditWriter, IEnumerable<IAccessChangeObserver> observers,
@@ -1506,6 +1554,16 @@ public static partial class AuthorizationManagementExtensions
                 {
                     ["permissions"] = [$"Not delegable: {string.Join(", ", blocked)}."],
                 });
+
+            // BR-012: arranging a delegation between other people hands out authority, so the administrator needs it too.
+            // A person delegating their own authority is capped by what they hold, checked below.
+            if (!GrantGuards.IsCaller(caller, request.FromUserId))
+            {
+                var beyond = await GrantGuards.NotHeldAsync(caller, authorization, request.Permissions);
+                if (beyond.Count > 0)
+                    return await RefuseAsync(auditWriter, currentUser, "Delegation", $"user:{request.ToUserId}",
+                        "above-ceiling", $"You cannot arrange a delegation of permissions you do not hold: {string.Join(", ", beyond)}.", ct);
+            }
 
             // The delegator's roles come from the identity store, never from the request: a caller-supplied list would let
             // anyone invent the authority the delegation is capped by (BR-006). Without a directory the cap falls back to

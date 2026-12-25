@@ -157,7 +157,8 @@ internal sealed class ShopFloorAccountService<TUser, TRole>(
     IOptions<ShopFloorOptions> options,
     ICurrentTenant tenant,
     IFieldAuthorizer? fieldAuthorizer = null,
-    ICurrentUser? currentUser = null)
+    ICurrentUser? currentUser = null,
+    IStepUpGate? stepUp = null)
     : IShopFloorAccountService
     where TUser : ModulusUser, new()
     where TRole : ModulusRole
@@ -175,7 +176,7 @@ internal sealed class ShopFloorAccountService<TUser, TRole>(
     {
         RequireAccountAdministrator();
         // Handing out a role hands out its permissions: the caller must be allowed to grant the roles they name.
-        if (!RoleAssignmentRules.MayAssign(currentUser, roles))
+        if (!RoleAssignmentRules.MayAssign(currentUser, roles, stepUp))
             throw new Modulus.Core.Abstractions.Exceptions.ForbiddenException(
                 RoleAssignmentRules.GrantAnyPermission,
                 "Assigning roles to a shop-floor account needs authorization:grant-any.");
@@ -194,7 +195,7 @@ internal sealed class ShopFloorAccountService<TUser, TRole>(
 
     private void RequireAccountAdministrator()
     {
-        if (currentUser is not null && !currentUser.HasPermission(AccountAdministratorPermission))
+        if (currentUser is not null && !RoleAssignmentRules.Holds(currentUser, AccountAdministratorPermission, stepUp))
             throw new Modulus.Core.Abstractions.Exceptions.ForbiddenException(
                 AccountAdministratorPermission, "Creating shop-floor accounts needs authorization:manage.");
     }
@@ -276,7 +277,7 @@ internal sealed class ShopFloorAccountService<TUser, TRole>(
         var batch = rows.ToList();
 
         // All or nothing: the roles and fields of every row are checked as the current caller before the first account is created.
-        if (!RoleAssignmentRules.MayAssign(currentUser, batch.SelectMany(r => (IEnumerable<string>?)r.Roles ?? Array.Empty<string>())))
+        if (!RoleAssignmentRules.MayAssign(currentUser, batch.SelectMany(r => (IEnumerable<string>?)r.Roles ?? Array.Empty<string>()), stepUp))
             throw new Modulus.Core.Abstractions.Exceptions.ForbiddenException(
                 RoleAssignmentRules.GrantAnyPermission,
                 "Importing shop-floor accounts with roles needs authorization:grant-any.");

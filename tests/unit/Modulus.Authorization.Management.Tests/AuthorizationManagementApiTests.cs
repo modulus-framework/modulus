@@ -1112,7 +1112,8 @@ public sealed class AuthorizationManagementApiTests : IAsyncLifetime
     [Fact]
     public async Task A_stored_rule_is_enforced_on_the_next_decision_and_removed_on_delete()
     {
-        using var admin = As("authorization:manage");
+        // Switching a rule off needs grant-any.
+        using var admin = As("authorization:manage,authorization:grant-any");
 
         var created = await admin.PostAsJsonAsync("/authorization/sod/rules",
             new { name = "read-update", permissions = new[] { "orders:read", "orders:update" }, rationale = "test" });
@@ -1131,7 +1132,8 @@ public sealed class AuthorizationManagementApiTests : IAsyncLifetime
     [Fact]
     public async Task A_stored_rule_with_a_seed_name_replaces_it_and_a_disabled_one_removes_it()
     {
-        using var admin = As("authorization:manage");
+        // Switching a rule off needs grant-any.
+        using var admin = As("authorization:manage,authorization:grant-any");
 
         var replaced = await admin.PostAsJsonAsync("/authorization/sod/rules",
             new { name = "Maker-Checker", permissions = new[] { "orders:create", "orders:update" } });
@@ -1147,6 +1149,72 @@ public sealed class AuthorizationManagementApiTests : IAsyncLifetime
 
         Violations("orders:create", "orders:update").Should().BeEmpty();
         Violations("orders:create", "orders:approve").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Weakening_a_rule_needs_grant_any_and_strengthening_does_not()
+    {
+        using var manager = As("authorization:manage");
+        var body = new { name = "Maker-Checker", permissions = new[] { "orders:create", "orders:update" } };
+
+        // Replacing the rule declared in code by one that no longer covers orders:approve.
+        (await manager.PostAsJsonAsync("/authorization/sod/rules", body)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var created = await manager.PostAsJsonAsync("/authorization/sod/rules",
+            new { name = "extra", permissions = new[] { "orders:read", "orders:update" } });
+        var rule = (await created.Content.ReadFromJsonAsync<SodRuleView>())!;
+        var url = $"/authorization/sod/rules/{rule.Id}";
+
+        (await manager.PutAsJsonAsync(url, new { name = "extra", permissions = new[] { "orders:read", "orders:update", "orders:create" } }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await manager.PutAsJsonAsync(url, new { name = "extra", permissions = new[] { "orders:read", "orders:update" } }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await manager.PutAsJsonAsync(url, new { name = "extra", permissions = new[] { "orders:read", "orders:update", "orders:create" }, isEnabled = false }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await manager.DeleteAsync(url)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        Violations("orders:read", "orders:update").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_delegation_between_others_is_capped_by_the_administrator_too()
+    {
+        var from = _directory.AddUser("Manager");
+        var to = _directory.AddUser("Clerk");
+        await _app.Services.GetRequiredService<EfPermissionGrantStore>()
+            .GrantToUserAsync(from, ["orders:approve"], CancellationToken.None);
+        object Body() => new
+        {
+            fromUserId = from,
+            toUserId = to,
+            permissions = new[] { "orders:approve" },
+            notBefore = DateTimeOffset.UtcNow,
+            notAfter = DateTimeOffset.UtcNow.AddDays(1),
+        };
+
+        using var manager = As("authorization:manage");
+        (await manager.PostAsJsonAsync("/authorization/delegations", Body())).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var approver = As("authorization:manage,orders:approve");
+        (await approver.PostAsJsonAsync("/authorization/delegations", Body())).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // The delegator needs only their own authority.
+        using var owner = As("authorization:manage");
+        owner.DefaultRequestHeaders.Add("X-Test-UserId", from.ToString());
+        (await owner.PostAsJsonAsync("/authorization/delegations", Body())).StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task Lifting_a_denial_needs_the_authority_to_grant_it()
+    {
+        var store = _app.Services.GetRequiredService<EfPermissionGrantStore>();
+        await store.DenyToRoleAsync("clerks", ["orders:approve"], CancellationToken.None);
+        const string url = "/authorization/grants/Role/clerks/orders:approve";
+
+        using var manager = As("authorization:manage");
+        (await manager.DeleteAsync(url)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var approver = As("authorization:manage,orders:approve");
+        (await approver.DeleteAsync(url)).StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     [Fact]
