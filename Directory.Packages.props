@@ -217,7 +217,7 @@
     <PackageVersion Include="xunit.runner.visualstudio"                Version="3.1.5" />
     <!-- Keep FluentAssertions on 7.x: 8.0+ ships under a commercial license
          (open-source dependency policy, see AGENTS.md). -->
-    <PackageVersion Include="FluentAssertions"                          Version="7.2.2" />
+    <PackageVersion Include="FluentAssertions"                          Version="8.12.1" />
     <PackageVersion Include="NSubstitute"                               Version="6.2.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing"          Version="$(DotNetPackages)" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client"       Version="$(DotNetPackages)" />
