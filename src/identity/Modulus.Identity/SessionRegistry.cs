@@ -41,7 +41,8 @@ internal sealed class SessionRegistry<TContext>(
     IOptions<SessionOptions> options,
     TimeProvider? clock = null,
     ISecurityAuditLog? audit = null,
-    IBackChannelLogoutQueue? logoutQueue = null) : ISessionRegistry
+    IBackChannelLogoutQueue? logoutQueue = null,
+    IDistributedLock? distributedLock = null) : ISessionRegistry
     where TContext : DbContext
 {
     private const string MaxLifetimeReason = "max-lifetime";
@@ -55,6 +56,28 @@ internal sealed class SessionRegistry<TContext>(
     public async Task<SessionStartResult> StartAsync(SessionStart start, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(start);
+        if (SessionPolicy.Limit(Settings, start.Roles) <= 0)
+            return await StartCoreAsync(start, ct);
+
+        // Counting and adding must not interleave, or sign-ins made at the same moment all pass the limit. One process is
+        // covered by the gate, several replicas by the distributed lock when one is registered.
+        using var gate = await SessionStartGate.EnterAsync(start.UserId, ct);
+        if (distributedLock is null)
+            return await StartCoreAsync(start, ct);
+
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            await using var lease = await distributedLock.TryAcquireAsync($"modulus:sessions:{start.UserId:N}", TimeSpan.FromSeconds(30), ct);
+            if (lease is not null)
+                return await StartCoreAsync(start, ct);
+            await Task.Delay(100, ct);
+        }
+
+        return new SessionStartResult(null, "Another sign-in for this account is in progress. Try again.");
+    }
+
+    private async Task<SessionStartResult> StartCoreAsync(SessionStart start, CancellationToken ct)
+    {
         var now = _clock.GetUtcNow().UtcDateTime;
         await SweepAsync(now, ct);
 
@@ -230,4 +253,22 @@ internal sealed class SessionRegistry<TContext>(
             TenantId = tenantId,
             Target = (userId is { } id ? $"user:{id}" : "session") + (detail is null ? "" : $" ({detail})"),
         });
+}
+
+/// <summary>Serializes the sign-ins of one user in this process (striped, so it holds no entry per user).</summary>
+internal static class SessionStartGate
+{
+    private static readonly SemaphoreSlim[] s_stripes = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
+
+    public static async Task<IDisposable> EnterAsync(Guid userId, CancellationToken ct)
+    {
+        var stripe = s_stripes[(uint)userId.GetHashCode() % (uint)s_stripes.Length];
+        await stripe.WaitAsync(ct);
+        return new Releaser(stripe);
+    }
+
+    private sealed class Releaser(SemaphoreSlim stripe) : IDisposable
+    {
+        public void Dispose() => stripe.Release();
+    }
 }

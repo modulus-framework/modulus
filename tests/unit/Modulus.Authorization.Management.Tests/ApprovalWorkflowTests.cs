@@ -192,6 +192,19 @@ public sealed class ApprovalWorkflowTests : IAsyncLifetime
         approved.StatusCode.Should().Be(HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task Submitting_one_document_at_the_same_moment_leaves_one_pending_request()
+    {
+        await ChainAsync("po", null, null, Step("Manager", "po:approve"));
+        using var client = As(Guid.NewGuid());
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
+            client.PostAsJsonAsync("/test/submit", new SubmitBody("PurchaseOrder", "PO-RACE", 10))));
+
+        responses.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1);
+        responses.Count(r => r.StatusCode == HttpStatusCode.Conflict).Should().Be(7);
+    }
+
     private sealed record SubmitBody(string DocumentType, string DocumentId, decimal Amount, string? Currency = null);
 
     private sealed record StepView(string Name, string Permission, int RequiredApprovals);

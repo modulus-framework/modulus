@@ -6541,23 +6541,26 @@ A second review pass, after release 3.5.0.
   - The RabbitMQ transport could park a message with another delivery's body, and a delivery it could not settle stayed
     unacknowledged. The PostgreSQL purge matched live queues such as `payment-error`.
 
-**Open (decisions, not changed)**
+**Decided (2026-12-25)**
 
-- [ ] A delegation to a third party is capped by the delegator's permissions, not by the authority of the administrator
-  who creates it.
-- [ ] Removing a deny grant, or disabling a segregation-of-duties rule, needs only `authorization:manage`.
-- [ ] `analytics:manage` covers every company. It is for platform operators; do not grant it to a company role.
-- [ ] Record sharing names a record by its short class name and id, so two classes with the same name in different
-  modules share grants when their ids collide. Using the full name orphans the live shares.
-- [ ] Two concurrent submits of one document can create two pending approval requests. A fix needs a filtered unique
-  index, so a migration.
-- [ ] Step-up is not applied where code calls `ICurrentUser.HasPermission` directly: the data scope bypass permission,
-  the AI connector's generated queries, shop-floor account administration and `authorization:grant-any`.
-- [ ] A SCIM client can change the email of any account of its company, administrators included. Trust it as much as the
-  identity provider.
-- [ ] Two sign-ins at the same moment can both pass the concurrent-session limit.
-- [ ] An ordered consumer's delayed redelivery keeps its place in the partition only on PostgreSQL. On RabbitMQ and
-  in-memory, later messages of the partition run first.
+- [x] A delegation arranged between two other people also needs the administrator to hold its permissions.
+- [x] Lifting a deny or restriction needs its permissions (or `authorization:grant-any`). Disabling, removing or narrowing a
+  segregation-of-duties rule needs `authorization:grant-any`.
+- [x] Step-up now also applies to the data scope bypass, shop-floor account creation, role assignment through invitations
+  and imports, and the AI connector's generated queries.
+- [x] SCIM cannot change the e-mail address of an account that holds a role outside `Identity:Scim:ManagedRoles`. Limit: it
+  looks at roles only, so an account given permissions directly is not covered; trust a SCIM client accordingly. With
+  `ManagedRoles` set to `*`, every account stays changeable.
+- [x] The concurrent-session limit and the one-pending-request-per-document rule are serialized in the process, and across
+  replicas by `IDistributedLock` when one is registered. Limit: without one, two replicas can still race. No schema change.
+
+**Accepted limits**
+
+- `analytics:manage` covers every company. It is already Critical (no wildcard confers it); do not grant it to a company role.
+- Record sharing names a record by its short class name and id, so two classes with the same name in different modules
+  share grants when their ids collide. Using the full name orphans the live shares.
+- An ordered consumer's delayed redelivery keeps its place in the partition only on PostgreSQL. On RabbitMQ and in-memory,
+  later messages of the partition run first.
 
 **Review coverage** (selected paths, not every line)
 
@@ -6622,7 +6625,7 @@ short chaos run on net10.0 (30,000 messages, 18 worker kills, none lost, applied
 
 **Decisions**
 
-- [ ] The open items under *Framework review 2026-12-23* above. Accept each one as a documented limit, or schedule it.
+- [x] The open items under *Framework review 2026-12-23* above: fixed or accepted as limits on 2026-12-25.
 - [ ] Confirm the tenant data retention and backup periods before relying on a deletion certificate.
 
 **Review of the remaining areas (2026-12-25)**

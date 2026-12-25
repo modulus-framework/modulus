@@ -256,6 +256,7 @@ internal sealed class ScimService<TUser, TRole>(
     /// <summary>Copies the writable attributes of <paramref name="model"/> onto <paramref name="user"/> (not saved).</summary>
     private async Task ApplyAsync(TUser user, ScimUser model, bool create, Guid company, CancellationToken ct)
     {
+        var previousEmail = user.Email;
         var userName = model.UserName?.Trim();
         if (!string.IsNullOrEmpty(userName))
             user.UserName = userName;
@@ -267,6 +268,12 @@ internal sealed class ScimService<TUser, TRole>(
         else if (create || string.IsNullOrEmpty(user.Email))
             throw new ScimException(400, "invalidValue", "An e-mail address is required (emails, or a userName that is one).");
 
+        // A new address receives the next password reset, so changing it takes the account over. A provisioning client may
+        // do that only to accounts whose roles it is trusted with.
+        if (!create && !string.Equals(previousEmail, user.Email, StringComparison.OrdinalIgnoreCase)
+            && (await users.GetRolesAsync(user)).Any(role => !IsManaged(role)))
+            throw new ScimException(403, "mutability",
+                "This account holds a role outside Identity:Scim:ManagedRoles, so its e-mail address cannot be changed through SCIM.");
 
         var externalId = string.IsNullOrWhiteSpace(model.ExternalId) ? null : model.ExternalId.Trim();
         if (externalId is not null

@@ -534,6 +534,25 @@ public sealed class ScimTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_address_of_an_account_with_an_unmanaged_role_cannot_be_changed()
+    {
+        using var client = Client(s_company);
+        var id = await CreateAsync(client, "boss@acme.test");
+        using (var scope = _app.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ModulusUser>>();
+            (await users.AddToRoleAsync((await users.FindByIdAsync(id))!, "Admin")).Succeeded.Should().BeTrue();
+        }
+
+        object Profile(string email) => new { userName = "boss@acme.test", emails = new[] { new { value = email, primary = true } }, active = true };
+
+        (await client.PutAsync($"/scim/v2/Users/{id}", Body(Profile("thief@evil.test")))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.PutAsync($"/scim/v2/Users/{id}", Body(Profile("boss@acme.test")))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Json(await client.GetAsync($"/scim/v2/Users/{id}"))).GetProperty("emails")[0].GetProperty("value").GetString()
+            .Should().Be("boss@acme.test");
+    }
+
+    [Fact]
     public async Task Delete_removes_the_account_when_configured()
     {
         await StartAsync(new Dictionary<string, string?> { ["Identity:Scim:DeleteRemovesAccount"] = "true" });

@@ -76,8 +76,12 @@ internal sealed class ApprovalWorkflow(
     ILogger<ApprovalWorkflow> logger,
     TimeProvider? clock = null,
     ISecurityAuditLog? audit = null,
-    IStepUpGate? stepUp = null) : IApprovalWorkflow
+    IStepUpGate? stepUp = null,
+    IDistributedLock? distributedLock = null) : IApprovalWorkflow
 {
+    // Striped, so it holds no entry per document.
+    private static readonly SemaphoreSlim[] s_submitGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
+
     private const string StepUpRequired = "STEP_UP_REQUIRED";
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -90,9 +94,6 @@ internal sealed class ApprovalWorkflow(
         if (submission.Amount < 0)
             throw new ValidationException(["The amount cannot be negative."]);
 
-        var existing = await requests.ForDocumentAsync(submission.DocumentType, submission.DocumentId, ct);
-        if (existing.Any(r => r.Status == ApprovalStatus.Pending))
-            throw new ConflictException("This document already has a request waiting for approval.");
 
         var chain = await ChooseChainAsync(submission, ct)
             ?? throw new ValidationException([$"No approval chain covers a {submission.DocumentType} of {submission.Amount} {submission.Currency}."]);
@@ -101,10 +102,38 @@ internal sealed class ApprovalWorkflow(
             Guid.NewGuid(), tenant.TenantId, chain.Id, submission.DocumentType.Trim(), submission.DocumentId, submission.Amount,
             submission.Currency?.Trim().ToUpperInvariant(), submission.OrgUnitId, requester, submission.Summary,
             chain.Steps, 0, ApprovalStatus.Pending, [], now, now, false, 1);
-        await requests.AddAsync(request, ct);
+        await AddUnlessPendingAsync(request, ct);
         Record("approval.submitted", request);
         await NotifyAsync(request, ApprovalChanges.Submitted, ct);
         return request;
+    }
+
+    // One pending request per document: the check and the insert must not interleave. One process is covered by the gate,
+    // several replicas by the distributed lock when one is registered.
+    private async Task AddUnlessPendingAsync(ApprovalRequest request, CancellationToken ct)
+    {
+        var key = $"modulus:approval:{request.TenantId:N}:{request.DocumentType}:{request.DocumentId}";
+        var gate = s_submitGates[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(key) % (uint)s_submitGates.Length];
+        await gate.WaitAsync(ct);
+        try
+        {
+            IAsyncDisposable? lease = null;
+            if (distributedLock is not null)
+            {
+                lease = await distributedLock.TryAcquireAsync(key, TimeSpan.FromSeconds(30), ct)
+                    ?? throw new ConflictException("This document is being submitted right now. Try again.");
+            }
+
+            await using var held = lease;
+            var existing = await requests.ForDocumentAsync(request.DocumentType, request.DocumentId, ct);
+            if (existing.Any(r => r.Status == ApprovalStatus.Pending))
+                throw new ConflictException("This document already has a request waiting for approval.");
+            await requests.AddAsync(request, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     public Task<ApprovalRequest?> GetAsync(Guid id, CancellationToken ct = default) => requests.GetAsync(id, ct);

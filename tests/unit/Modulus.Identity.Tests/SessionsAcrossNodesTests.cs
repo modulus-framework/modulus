@@ -61,6 +61,19 @@ public sealed class SessionsAcrossNodesTests : IDisposable
     private static SessionStart Start() => new(s_user, null, "spa", ["Planner"], ["pwd"], null, null, null);
 
     [Fact]
+    public async Task Sign_ins_at_the_same_moment_do_not_pass_the_limit()
+    {
+        var options = Options.Create(new SessionOptions { Enabled = true, MaxConcurrent = 2, OnLimit = SessionLimitAction.Refuse });
+        var nodes = Enumerable.Range(0, 8)
+            .Select(_ => new SessionRegistry<ModulusIdentityDbContext>(Node(), options, _clock))
+            .ToList();
+
+        var results = await Task.WhenAll(nodes.Select(n => Task.Run(() => n.StartAsync(Start()))));
+
+        results.Count(r => r.SessionId is not null).Should().Be(2);
+    }
+
+    [Fact]
     public async Task A_session_started_on_one_node_is_active_on_the_other_at_once()
     {
         var a = Registry(Node());
