@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Modulus.Identity.Tests" />
+    <InternalsVisibleTo Include="Modulus.EFCore.Integration.Tests" />
   </ItemGroup>
 
 </Project>
