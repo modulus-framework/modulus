@@ -57,6 +57,7 @@ internal sealed class ConformanceRun(
     private const string UnmappedInstance = "conformance-unmapped-instance";
     private const string UnknownResourceType = "Conformance.Unknown";
     private const string UndeclaredName = "conformanceUndeclared";
+    private static readonly string[] IngestionPaths = ["/extract", "/changes"];
 
     // Quotes, brackets, DAX, statement separators and comments (FR-26a): values only, never query text.
     private static readonly string[] InjectionValues =
@@ -71,7 +72,7 @@ internal sealed class ConformanceRun(
     private static readonly HashSet<string> KnownCodes =
     [
         ConnectorErrorCodes.Denied, ConnectorErrorCodes.NotFound, ConnectorErrorCodes.Unavailable,
-        ConnectorErrorCodes.RateLimited, ConnectorErrorCodes.InvalidRequest,
+        ConnectorErrorCodes.RateLimited, ConnectorErrorCodes.InvalidRequest, ConnectorErrorCodes.CursorExpired,
     ];
 
     private readonly ModulusAiConnectorOptions _connector = services.GetRequiredService<IOptions<ModulusAiConnectorOptions>>().Value;
@@ -257,6 +258,18 @@ internal sealed class ConformanceRun(
         await DeniedAsync("an envelope for an unknown user is denied", HttpMethod.Post, "/authz/scope",
             Envelope("conformance-unknown-" + Guid.NewGuid().ToString("N"))).ConfigureAwait(false);
 
+        await DeniedAsync("a platform call without an envelope is denied", HttpMethod.Get, "/manifest", envelope: string.Empty).ConfigureAwait(false);
+        await DeniedAsync("a service envelope on a user call is denied", HttpMethod.Post, "/authz/scope", platform.ServiceEnvelope()).ConfigureAwait(false);
+        await DeniedAsync("a user envelope on a platform call is denied", HttpMethod.Get, "/manifest", Envelope(Someone)).ConfigureAwait(false);
+        await DeniedAsync("an envelope bound to another method is denied", HttpMethod.Post, "/authz/scope",
+            Envelope(Someone, d => d.Claims[AiEnvelopeClaims.HttpMethod] = "PUT")).ConfigureAwait(false);
+        await DeniedAsync("an envelope bound to another path is denied", HttpMethod.Post, "/authz/scope",
+            Envelope(Someone, d => d.Claims[AiEnvelopeClaims.Path] = "/resources:get")).ConfigureAwait(false);
+        await DeniedAsync("an envelope bound to another body is denied", HttpMethod.Post, "/authz/scope",
+            Envelope(Someone, d => d.Claims[AiEnvelopeClaims.BodyHash] = "other")).ConfigureAwait(false);
+        await DeniedAsync("an envelope of another token type is denied", HttpMethod.Post, "/authz/scope",
+            Envelope(Someone, d => d.TokenType = "JWT")).ConfigureAwait(false);
+
         await CheckAsync(AiConformanceCategory.Authentication, "a replayed envelope is denied", async () =>
         {
             var envelope = Envelope(User);
@@ -286,9 +299,11 @@ internal sealed class ConformanceRun(
                 .ConfigureAwait(false), 401, ConnectorErrorCodes.Denied)).ConfigureAwait(false);
         await CheckAsync(category, "extraction for an app instance this app does not serve is denied", async () =>
         {
-            ExpectError(await SendAsync(HttpMethod.Get, $"/extract?appInstanceId={UnmappedInstance}").ConfigureAwait(false), 403, ConnectorErrorCodes.Denied);
-            ExpectError(await SendAsync(HttpMethod.Get, $"/changes?appInstanceId={UnmappedInstance}").ConfigureAwait(false), 403, ConnectorErrorCodes.Denied);
-            ExpectError(await SendAsync(HttpMethod.Get, "/extract").ConfigureAwait(false), 403, ConnectorErrorCodes.Denied);
+            foreach (var path in IngestionPaths)
+            {
+                ExpectError(await SendAsync(HttpMethod.Get, path, platform.ServiceEnvelope(UnmappedInstance)).ConfigureAwait(false),
+                    401, ConnectorErrorCodes.Denied);
+            }
         }).ConfigureAwait(false);
 
         Check(category, "the scope is the envelope's app instance and company, for at most five minutes", () =>
@@ -579,7 +594,7 @@ internal sealed class ConformanceRun(
             var pages = 0;
             do
             {
-                var path = $"/extract?appInstanceId={instance}&limit={options.ExtractPageSize}" + (cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor));
+                var path = $"/extract?limit={options.ExtractPageSize}" + (cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor));
                 var answer = await SendAsync(HttpMethod.Get, path).ConfigureAwait(false);
                 Require(answer.Status != 403, $"the indexing identity may not read an indexed type ({answer.Describe()}): grant Ai:Connector:Indexing:Roles the read permissions");
                 Require(answer.Status != 404, $"extraction is not offered ({answer.Describe()}): register an entity source (UseEntityFrameworkCore)");
@@ -605,9 +620,9 @@ internal sealed class ConformanceRun(
 
         await CheckAsync(category, "an invalid extraction cursor or type is refused", async () =>
         {
-            ExpectError(await SendAsync(HttpMethod.Get, $"/extract?appInstanceId={instance}&cursor=conformance-invalid").ConfigureAwait(false), 400, ConnectorErrorCodes.InvalidRequest);
-            ExpectError(await SendAsync(HttpMethod.Get, $"/extract?appInstanceId={instance}&resourceType={UnknownResourceType}").ConfigureAwait(false), 404, ConnectorErrorCodes.NotFound);
-            ExpectError(await SendAsync(HttpMethod.Get, $"/extract?appInstanceId={instance}&limit=0").ConfigureAwait(false), 400, ConnectorErrorCodes.InvalidRequest);
+            ExpectError(await SendAsync(HttpMethod.Get, $"/extract?cursor=conformance-invalid").ConfigureAwait(false), 400, ConnectorErrorCodes.InvalidRequest);
+            ExpectError(await SendAsync(HttpMethod.Get, $"/extract?resourceType={UnknownResourceType}").ConfigureAwait(false), 404, ConnectorErrorCodes.NotFound);
+            ExpectError(await SendAsync(HttpMethod.Get, $"/extract?limit=0").ConfigureAwait(false), 400, ConnectorErrorCodes.InvalidRequest);
         }).ConfigureAwait(false);
 
         await CheckAsync(category, "the change feed resumes from its cursor and tombstones are well-formed", async () =>
@@ -616,7 +631,7 @@ internal sealed class ConformanceRun(
             string? since = null;
             for (var pages = 0; pages < options.MaxExtractPages; pages++)
             {
-                var path = $"/changes?appInstanceId={instance}&limit={options.ExtractPageSize}" + (since is null ? string.Empty : "&since=" + Uri.EscapeDataString(since));
+                var path = $"/changes?limit={options.ExtractPageSize}" + (since is null ? string.Empty : "&since=" + Uri.EscapeDataString(since));
                 var answer = await SendAsync(HttpMethod.Get, path).ConfigureAwait(false);
                 Require(answer.Status != 404, $"no change feed ({answer.Describe()}): register one (UseEntityFrameworkCore)");
                 ExpectOk(answer, "changes");
@@ -642,7 +657,7 @@ internal sealed class ConformanceRun(
         }).ConfigureAwait(false);
 
         await CheckAsync(category, "an invalid change cursor is refused", async () =>
-            ExpectError(await SendAsync(HttpMethod.Get, $"/changes?appInstanceId={instance}&since=conformance-invalid").ConfigureAwait(false), 400, ConnectorErrorCodes.InvalidRequest))
+            ExpectError(await SendAsync(HttpMethod.Get, $"/changes?since=conformance-invalid").ConfigureAwait(false), 400, ConnectorErrorCodes.InvalidRequest))
             .ConfigureAwait(false);
     }
 

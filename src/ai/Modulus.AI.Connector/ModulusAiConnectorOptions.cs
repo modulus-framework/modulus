@@ -135,7 +135,7 @@ public sealed class AiIndexingOptions
     public AiChangeHintOptions ChangeHints { get; set; } = new();
 }
 
-/// <summary>Signed change hints to the platform (Standard Webhooks signature, HMAC-SHA256).</summary>
+/// <summary>Signed change hints to the platform (RFC 9421 HTTP message signature, HMAC-SHA256).</summary>
 public sealed class AiChangeHintOptions
 {
     /// <summary>Whether hints are sent. Needs <see cref="AiPlatformOptions.WebhookSecret"/>.</summary>
@@ -160,8 +160,14 @@ public sealed class AiPlatformOptions
     /// <summary>The signing keys as an inline JWKS document (offline setups and tests); used with or instead of <see cref="JwksUrl"/>.</summary>
     public string? SigningKeys { get; set; }
 
-    /// <summary>How long fetched keys are kept before they are fetched again.</summary>
-    public TimeSpan KeyRefreshInterval { get; set; } = TimeSpan.FromHours(1);
+    /// <summary>How long fetched keys are kept before they are fetched again; at most 10 minutes (SEC-29).</summary>
+    public TimeSpan KeyRefreshInterval { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// The one algorithm envelopes must be signed with: <c>ES256</c> or <c>ML-DSA-65</c> (SEC-43). An instance may
+    /// override it, so instances can move to ML-DSA one at a time.
+    /// </summary>
+    public string SigningAlgorithm { get; set; } = "ES256";
 
     /// <summary>The request header that carries the envelope.</summary>
     public string EnvelopeHeader { get; set; } = "AiPlatform-Envelope";
@@ -185,8 +191,8 @@ public sealed class AiPlatformOptions
     public string? ApiKey { get; set; }
 
     /// <summary>
-    /// The secret that signs change hints (<c>whsec_</c> + base64, or base64), the one the platform's Settings show for
-    /// the app's webhooks. A secret: user secrets, environment or a vault.
+    /// The secret that signs change hints (<c>whsec_</c> + base64, or base64, at least 32 bytes), the one the
+    /// platform's Settings show. An instance's own secret wins. A secret: user secrets, environment or a vault.
     /// </summary>
     public string? WebhookSecret { get; set; }
 
@@ -221,6 +227,12 @@ public sealed class AiAppInstanceOptions
     /// one instance every instance needs one: a key then reads only its own instance, not every company the connector maps.
     /// </summary>
     public string? ApiKeyHash { get; set; }
+
+    /// <summary>The envelope algorithm of this instance; null uses <see cref="AiPlatformOptions.SigningAlgorithm"/>.</summary>
+    public string? SigningAlgorithm { get; set; }
+
+    /// <summary>The secret that signs this instance's change hints; null uses <see cref="AiPlatformOptions.WebhookSecret"/>.</summary>
+    public string? WebhookSecret { get; set; }
 }
 
 /// <summary>How the envelope's user is found among the app's accounts.</summary>

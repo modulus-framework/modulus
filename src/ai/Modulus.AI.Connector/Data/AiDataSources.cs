@@ -38,10 +38,36 @@ public interface IAiChangeFeed
     /// skipped.
     /// </summary>
     /// <exception cref="FormatException">The cursor is not one this feed issued.</exception>
+    /// <exception cref="AiCursorExpiredException">Changes after the cursor may already be purged.</exception>
     Task<AiJournalPage> ReadAsync(Guid tenantId, string? cursor, int max, DateTimeOffset settledBefore, CancellationToken ct = default);
 
     /// <summary>The cursor after the newest change of company <paramref name="tenantId"/> (it changes when a change is journaled).</summary>
     Task<string> GetHeadAsync(Guid tenantId, CancellationToken ct = default);
+}
+
+/// <summary>
+/// The changes after a cursor are no longer all retained, so the platform has to extract again (<c>410</c>
+/// <c>CURSOR_EXPIRED</c>).
+/// </summary>
+public sealed class AiCursorExpiredException : Exception
+{
+    /// <summary>Creates the exception.</summary>
+    public AiCursorExpiredException()
+        : base("The change cursor has expired.")
+    {
+    }
+
+    /// <summary>Creates the exception with a message.</summary>
+    public AiCursorExpiredException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>Creates the exception with a message and its cause.</summary>
+    public AiCursorExpiredException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
 }
 
 /// <summary>A search over an entity: an AND of filters, an order and a limit.</summary>

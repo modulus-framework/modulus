@@ -117,7 +117,6 @@ internal sealed class AddAiCommand : Command<AddAiCommand.Settings>
         public bool HasLocalAccounts { get; init; }
         public bool MultiTenant { get; init; }
         public string AdminRole => ApiPermissions.AdminRole;
-        public string TestApiKey => AiWiring.TestApiKey;
     }
 
     private void Write(string template, object model, string path, List<string> written, ModuleDiscovery.AppInventory app)

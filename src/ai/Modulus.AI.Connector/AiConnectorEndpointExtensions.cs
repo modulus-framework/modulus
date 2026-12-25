@@ -13,8 +13,8 @@ public static class AiConnectorEndpointExtensions
 {
     /// <summary>
     /// Maps the wire contract (v1) under <see cref="ModulusAiConnectorOptions.PathPrefix"/>: <c>GET /manifest</c> and
-    /// <c>GET /health</c> for the platform itself (API key), <c>GET /extract</c> and <c>GET /changes</c> for ingestion
-    /// (API key, run as the indexing identity of the <c>appInstanceId</c> query parameter), and
+    /// <c>GET /health</c> for the platform itself, <c>GET /extract</c> and <c>GET /changes</c> for ingestion (run as the
+    /// indexing identity of the service envelope's app instance), and
     /// <c>POST /capabilities/{name}:execute</c>,
     /// <c>/resources:get</c>, <c>/authz/scope</c>, <c>/authz/resources:check</c> and <c>/authz/fields:check</c> as the
     /// envelope's user. Excluded from OpenAPI.
@@ -39,12 +39,12 @@ public static class AiConnectorEndpointExtensions
                 Results.Json(new ConnectorHealth("ok", o.Value.ContractVersion), ConnectorJson.Options))
             .RequireAuthorization(AiConnectorDefaults.ServicePolicy);
 
-        // Ingestion reads as the indexing service identity of one app instance (API key only, no user).
-        group.MapGet("/extract", (HttpContext http, string? appInstanceId, string? resourceType, string? cursor, int? limit) =>
-                AiIndexer.RunAsync(http, appInstanceId, (service, instance) => service.ExtractAsync(http, instance, resourceType, cursor, limit)))
+        // Ingestion reads as the indexing service identity of the app instance the service envelope names (no user).
+        group.MapGet("/extract", (HttpContext http, string? resourceType, string? cursor, int? limit) =>
+                AiIndexer.RunAsync(http, (service, instance) => service.ExtractAsync(http, instance, resourceType, cursor, limit)))
             .RequireAuthorization(AiConnectorDefaults.ServicePolicy);
-        group.MapGet("/changes", (HttpContext http, string? appInstanceId, string? since, int? limit) =>
-                AiIndexer.RunAsync(http, appInstanceId, (service, instance) => service.ChangesAsync(http, instance, since, limit)))
+        group.MapGet("/changes", (HttpContext http, string? since, int? limit) =>
+                AiIndexer.RunAsync(http, (service, instance) => service.ChangesAsync(http, instance, since, limit)))
             .RequireAuthorization(AiConnectorDefaults.ServicePolicy);
 
         group.MapPost("/capabilities/{name}:execute", async (HttpContext http, string name, AiConnectorService service) =>

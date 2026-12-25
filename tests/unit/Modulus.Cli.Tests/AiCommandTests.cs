@@ -250,7 +250,7 @@ public sealed class AiCommandTests : IDisposable
             .GetProperty("Ai").GetProperty("Connector").GetProperty("Enabled").GetBoolean().Should().BeTrue();
         Read("tests/Shop.Tests/AiConnectorTests.cs").Should()
             .Contain("namespace Shop.Tests")
-            .And.Contain(AiWiring.TestApiKey);
+            .And.Contain("platform.Request(HttpMethod.Get, \"/manifest\")");
         Read("tests/Shop.Tests/Shop.Tests.csproj").Should().Contain("Modulus.AI.Connector.Testing");
         Read("tests/Shop.Tests/AiConformanceTests.cs").Should()
             .Contain("AiConnectorConformance.RunAsync(host.Services, client, platform, options)")

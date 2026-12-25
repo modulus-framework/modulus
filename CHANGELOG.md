@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **AI connector (breaking):** follows the AI Platform's wire contract v1.
+  - Every call, `manifest`, `health`, `extract` and `changes` included, needs a signed envelope. `extract` and `changes` take the app instance from it, not from `appInstanceId`.
+  - An envelope is bound to its method, path and body, has `typ` `aip-envelope+jwt` and a `token_use`, and is signed with the one algorithm configured for the instance: `ES256` (default) or `ML-DSA-65`. RSA, `ES384` and `ES512` are no longer accepted.
+  - Change hints are signed as RFC 9421 HTTP messages instead of Standard Webhooks, and the secret needs at least 32 bytes.
+  - `Platform:KeyRefreshInterval` is at most 10 minutes (the default).
+  - `AiFakePlatform` signs with `ES256` and binds envelopes to the requests it builds.
+  - **Upgrade note:** the platform must send the new envelopes before the app is upgraded. Lower a configured `KeyRefreshInterval`, lengthen a short `WebhookSecret`, and in `appsettings.Testing.json` replace the RSA test key with an ES256 one. Tests generated earlier call with an API key only: delete `AiConnectorTests.cs`, run `add-ai` again, and regenerate the `*AiCapabilityTests.cs`.
+
+### Added
+
+- **AI connector:** `AiAppInstanceOptions.SigningAlgorithm` and `WebhookSecret`, `AiFakePlatform.ServiceEnvelope`, and `410 CURSOR_EXPIRED` for a change cursor the journal purge may have overtaken. Cursors issued before this version expire too, so the platform extracts once more.
+
+### Fixed
+
+- **AI connector (security):** an envelope naming an unknown key id was still tried against every published key.
+
 ## [3.6.0] - 2026-12-24
 
 ### Added

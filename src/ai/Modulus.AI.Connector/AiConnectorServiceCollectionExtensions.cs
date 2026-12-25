@@ -136,9 +136,9 @@ public static class AiConnectorServiceCollectionExtensions
 
         services.AddAuthentication()
             .AddScheme<AiConnectorAuthenticationOptions, AiConnectorAuthenticationHandler>(
-                AiConnectorDefaults.AuthenticationScheme, o => o.RequireEnvelope = true)
+                AiConnectorDefaults.AuthenticationScheme, o => o.Service = false)
             .AddScheme<AiConnectorAuthenticationOptions, AiConnectorAuthenticationHandler>(
-                AiConnectorDefaults.ServiceAuthenticationScheme, o => o.RequireEnvelope = false);
+                AiConnectorDefaults.ServiceAuthenticationScheme, o => o.Service = true);
         services.AddAuthorization(o =>
         {
             o.AddPolicy(AiConnectorDefaults.Policy, p => p
@@ -210,14 +210,19 @@ internal sealed class AiConnectorOptionsValidator(Modulus.Core.Abstractions.IDis
             failures.Add("Ai:Connector:CallTimeout must be positive.");
         if (options.ScopeTtl <= TimeSpan.Zero || options.ScopeTtl > TimeSpan.FromMinutes(5))
             failures.Add("Ai:Connector:ScopeTtl must be positive and at most 5 minutes.");
+        if (options.Instances.Select(i => i.SigningAlgorithm ?? options.Platform.SigningAlgorithm)
+            .Any(a => !AiEnvelopeValidator.Algorithms.Contains(a, StringComparer.Ordinal)))
+            failures.Add("Ai:Connector: SigningAlgorithm must be ES256 or ML-DSA-65.");
+        if (options.Platform.KeyRefreshInterval <= TimeSpan.Zero || options.Platform.KeyRefreshInterval > TimeSpan.FromMinutes(10))
+            failures.Add("Ai:Connector:Platform:KeyRefreshInterval must be positive and at most 10 minutes.");
         if (options.Platform.MaxEnvelopeLifetime <= TimeSpan.Zero || options.Platform.RevocationMaxBackoff <= TimeSpan.Zero)
             failures.Add("Ai:Connector:Platform:MaxEnvelopeLifetime and RevocationMaxBackoff must be positive.");
         if (options.Indexing.ChangesSettleDelay < TimeSpan.Zero)
             failures.Add("Ai:Connector:Indexing:ChangesSettleDelay must not be negative.");
         if (options.Indexing.ChangeHints.Enabled)
         {
-            if (!AiChangeHintSigner.TryReadSecret(options.Platform.WebhookSecret, out _))
-                failures.Add("Ai:Connector:Platform:WebhookSecret must be a base64 secret (whsec_...) when change hints are on.");
+            if (options.Instances.Any(i => !AiChangeHintSigner.TryReadSecret(i.WebhookSecret ?? options.Platform.WebhookSecret, out _)))
+                failures.Add("Ai:Connector: change hints need a base64 WebhookSecret (whsec_...) of at least 32 bytes, on Platform or on every instance.");
             if (options.Indexing.ChangeHints.Interval <= TimeSpan.Zero)
                 failures.Add("Ai:Connector:Indexing:ChangeHints:Interval must be positive.");
             if (!options.Indexing.ChangeHints.Path.StartsWith('/'))

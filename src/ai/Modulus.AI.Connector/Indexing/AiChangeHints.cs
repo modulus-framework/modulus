@@ -10,15 +10,17 @@ using Modulus.AI.Connector.Contract;
 using Modulus.AI.Connector.Data;
 
 /// <summary>
-/// Signs change hints the Standard Webhooks way (<c>webhook-id</c>, <c>webhook-timestamp</c>,
-/// <c>webhook-signature: v1,&lt;base64 HMAC-SHA256 of "{id}.{timestamp}.{body}"&gt;</c>), which the platform verifies
-/// within a 5-minute window and de-duplicates by id (SEC-16).
+/// Signs change hints as RFC 9421 HTTP messages with <c>hmac-sha256</c>, over method, authority, path, content type and
+/// content digest; the key id is the app instance. The platform verifies within a 5-minute window and de-duplicates by
+/// the body's event id (SEC-16).
 /// </summary>
 internal static class AiChangeHintSigner
 {
     private const string Prefix = "whsec_";
+    private const string ContentType = "application/json";
+    private const string Label = "sig1";
 
-    /// <summary>Reads a <c>whsec_</c> + base64 (or plain base64) secret of at least 16 bytes.</summary>
+    /// <summary>Reads a <c>whsec_</c> + base64 (or plain base64) secret of at least 32 bytes.</summary>
     public static bool TryReadSecret(string? secret, out byte[] key)
     {
         key = [];
@@ -34,14 +36,31 @@ internal static class AiChangeHintSigner
             return false;
         }
 
-        return key.Length >= 16;
+        return key.Length >= 32;
     }
 
-    /// <summary>The <c>webhook-signature</c> value of <paramref name="body"/>.</summary>
-    public static string Sign(byte[] key, string id, long timestamp, string body)
+    /// <summary>A signed <c>POST</c> of <paramref name="body"/> to <paramref name="uri"/>.</summary>
+    public static HttpRequestMessage Request(Uri uri, byte[] key, string keyId, long created, string body)
     {
-        var payload = Encoding.UTF8.GetBytes($"{id}.{timestamp.ToString(CultureInfo.InvariantCulture)}.{body}");
-        return "v1," + Convert.ToBase64String(HMACSHA256.HashData(key, payload));
+        var content = Encoding.UTF8.GetBytes(body);
+        var digest = $"sha-256=:{Convert.ToBase64String(SHA256.HashData(content))}:";
+        var authority = uri.IsDefaultPort ? uri.Host.ToLowerInvariant() : $"{uri.Host.ToLowerInvariant()}:{uri.Port.ToString(CultureInfo.InvariantCulture)}";
+        var parameters = "(\"@method\" \"@authority\" \"@path\" \"content-type\" \"content-digest\")"
+            + $";created={created.ToString(CultureInfo.InvariantCulture)};keyid=\"{keyId}\";alg=\"hmac-sha256\"";
+        var signatureBase = string.Join('\n',
+            "\"@method\": POST",
+            $"\"@authority\": {authority}",
+            $"\"@path\": {uri.AbsolutePath}",
+            $"\"content-type\": {ContentType}",
+            $"\"content-digest\": {digest}",
+            $"\"@signature-params\": {parameters}");
+
+        var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = new ByteArrayContent(content) };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(ContentType);
+        request.Headers.Add("Content-Digest", digest);
+        request.Headers.Add("Signature-Input", $"{Label}={parameters}");
+        request.Headers.Add("Signature", $"{Label}=:{Convert.ToBase64String(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(signatureBase)))}:");
+        return request;
     }
 }
 
@@ -68,8 +87,7 @@ internal sealed class AiChangeHintService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
-        if (!settings.Enabled || !settings.Indexing.ChangeHints.Enabled
-            || !AiChangeHintSigner.TryReadSecret(settings.Platform.WebhookSecret, out var key))
+        if (!settings.Enabled || !settings.Indexing.ChangeHints.Enabled)
             return;
 
         using var timer = new PeriodicTimer(settings.Indexing.ChangeHints.Interval, time);
@@ -77,7 +95,7 @@ internal sealed class AiChangeHintService(
         {
             try
             {
-                await CheckAsync(settings, key, stoppingToken);
+                await CheckAsync(settings, stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -88,7 +106,7 @@ internal sealed class AiChangeHintService(
     }
 
     /// <summary>Reads every instance's journal head and hints the ones that moved since the last check.</summary>
-    internal async Task CheckAsync(ModulusAiConnectorOptions settings, byte[] key, CancellationToken ct)
+    internal async Task CheckAsync(ModulusAiConnectorOptions settings, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         if (scope.ServiceProvider.GetService<IAiChangeFeed>() is not { } feed)
@@ -101,7 +119,7 @@ internal sealed class AiChangeHintService(
             _heads[instance.AppInstanceId] = head;
             if (moved || _unsent.Contains(instance.AppInstanceId))
             {
-                if (await SendAsync(settings, key, instance.AppInstanceId, ct))
+                if (await SendAsync(settings, instance, ct))
                     _unsent.Remove(instance.AppInstanceId);
                 else
                     _unsent.Add(instance.AppInstanceId);
@@ -109,20 +127,18 @@ internal sealed class AiChangeHintService(
         }
     }
 
-    private async Task<bool> SendAsync(ModulusAiConnectorOptions settings, byte[] key, string appInstanceId, CancellationToken ct)
+    private async Task<bool> SendAsync(ModulusAiConnectorOptions settings, AiAppInstanceOptions instance, CancellationToken ct)
     {
+        var appInstanceId = instance.AppInstanceId;
+        if (!AiChangeHintSigner.TryReadSecret(instance.WebhookSecret ?? settings.Platform.WebhookSecret, out var key))
+            return false; // Refused at startup by the options validator.
+
         var now = time.GetUtcNow();
         var id = "hint_" + Guid.CreateVersion7(now).ToString("N");
         var body = JsonSerializer.Serialize(new ChangeHint(appInstanceId, id, now), ConnectorJson.Options);
-        var timestamp = now.ToUnixTimeSeconds();
+        var uri = new Uri(settings.Platform.BaseUrl!.TrimEnd('/') + settings.Indexing.ChangeHints.Path);
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, settings.Platform.BaseUrl!.TrimEnd('/') + settings.Indexing.ChangeHints.Path)
-        {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Add("webhook-id", id);
-        request.Headers.Add("webhook-timestamp", timestamp.ToString(CultureInfo.InvariantCulture));
-        request.Headers.Add("webhook-signature", AiChangeHintSigner.Sign(key, id, timestamp, body));
+        using var request = AiChangeHintSigner.Request(uri, key, appInstanceId, now.ToUnixTimeSeconds(), body);
         request.Headers.Authorization = new AuthenticationHeaderValue("ApiKey", settings.Platform.ApiKey);
 
         try

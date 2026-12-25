@@ -32,7 +32,7 @@ public sealed class DisabledByDefaultTests
         var requests = new[]
         {
             host.Request(HttpMethod.Get, "/manifest", envelope: null),
-            host.Request(HttpMethod.Get, "/extract?appInstanceId=" + ConnectorTestHost.Instance, envelope: null),
+            host.Request(HttpMethod.Get, "/extract", envelope: null),
             host.Request(HttpMethod.Post, "/capabilities/Test.Catalog.Product.Search:execute", envelope: null, json: "{\"args\":{}}"),
         };
         foreach (var request in requests)

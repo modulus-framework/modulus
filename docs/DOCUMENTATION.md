@@ -627,20 +627,18 @@ app.MapModulusAiConnector();   // /_ai/connector/*, excluded from OpenAPI
   - Fields the user may not read (`IFieldAuthorizer`; without one, a fail-closed authorizer with an empty registry)
     are dropped before serialization, at every nesting level. `MaxResults` caps a result (`truncated: true`).
     Deep links get `PublicBaseUrl` when relative.
-  - Errors: `DENIED` (403; also unauthenticated 401), `NOT_FOUND` (404), `UNAVAILABLE` (503, timeouts and unexpected
-    failures, no exception text), and **`INVALID_REQUEST`** (400, malformed body or arguments). `INVALID_REQUEST` is
-    not in the platform's list: raise it with the platform contract (or map it to `DENIED`). `RATE_LIMITED` is left
-    to the app's rate limiter.
+  - Errors: `DENIED` (403; also unauthenticated 401), `NOT_FOUND` (404), `CURSOR_EXPIRED` (410), `UNAVAILABLE` (503,
+    timeouts and unexpected failures, no exception text), and `INVALID_REQUEST` (400, malformed body or arguments).
+    `RATE_LIMITED` is left to the app's rate limiter.
 - [x] **Identity** (`Security/`).
-  - Two schemes: `ModulusAiConnector.Service` (API key only: manifest, health) and `ModulusAiConnector` (API key +
-    envelope: everything else), each with its own policy (no `:`, so not a permission policy).
+  - Two schemes, both API key plus envelope: `ModulusAiConnector.Service` (a `service` envelope naming no user:
+    manifest, health, extract, changes) and `ModulusAiConnector` (a `user` envelope: everything else), each with its own
+    policy (no `:`, so not a permission policy).
   - API key: `Authorization: ApiKey <key>`, compared in constant time against 1–2 SHA-256 hashes
     (`AiApiKeys.Hash`); a request with a browser `Origin` is refused.
-  - Envelope (`AiPlatform-Envelope` header, `Microsoft.IdentityModel.JsonWebTokens`, MIT; pinned 8.16.0, the
-    version OpenIddict already pulls): RS/PS/ES signature against an inline JWKS and/or a JWKS URL (refreshed hourly,
-    forced at most once a minute on an unknown key id), issuer, audience = a configured instance, lifetime + skew,
-    `exp - iat` ≤ `MaxEnvelopeLifetime`, `jti` and `iat` required, `tenant_id` + `app_instance_id` claims, replay
-    refused.
+  - Envelope (`AiPlatform-Envelope` header, `Microsoft.IdentityModel.JsonWebTokens`, MIT): the rules are in the wire
+    contract below. Keys come from an inline JWKS and/or a JWKS URL (cached at most 10 minutes, refetched at most once a
+    minute for an unknown key id; keys that cannot be refetched in time are no longer used).
   - Instance mapping: `Ai:Connector:Instances` (`AppInstanceId`, `PlatformTenantId`, `TenantId` = the company),
     instead of the planned `Ai:Connector:Tenants`.
   - User: `IAiConnectorUserResolver` (`UseIdentityUsers<TUser>(isActive)` by id/e-mail/user name with a lock-out
@@ -671,8 +669,8 @@ Known limits of 6a (follow-ups):
 
 - The revocation queue is **in memory**: a signal pending at shutdown is lost (bounded by the platform's 5-minute
   scope TTL). Moving it to the outbox needs an outbox-capable store in the host.
-- The envelope replay cache is **per process**; with several replicas a replay could reach another node within the
-  envelope's ~60 s.
+- The envelope replay cache is **per process** unless an `IDistributedLock` (Redis) is registered; set
+  `Platform:ReplicaCount` so a host with several replicas and no lock refuses to start.
 - Identity (`ModulusUserManager`: role add/remove, lock-out, disable, delete) now notifies observers. Not hooked yet:
   grant-store writes made outside the admin API.
 - ~~`SecurityProbeSuite` does not cover `/_ai/connector/*`~~: done in 6c (`ProbeScheme`; API-key endpoints expect `401`, or `403` on a multi-tenant host).
@@ -736,7 +734,9 @@ builder.Services.AddModulusAiConnector(builder.Configuration, ai => ai
     - It merges the contexts oldest first and returns only the last change of each record.
     - An upsert is re-read through the lookup. A record the indexing identity can no longer see becomes a
       **tombstone**.
-    - A foreign cursor gets `INVALID_REQUEST`.
+    - A foreign cursor gets `INVALID_REQUEST`; one the purge may have overtaken gets `410 CURSOR_EXPIRED`.
+    - A first read (no cursor) skips changes within a thirtieth of the retention period of expiring, so that its
+      cursor is still good for the next page.
   - **Retention.**
     - `AiChangeJournalPurgeService` deletes rows older than `AiChangeJournalOptions.Retention` (30 days), every
       `PurgeInterval` (hourly), in the host context.
@@ -746,14 +746,12 @@ builder.Services.AddModulusAiConnector(builder.Configuration, ai => ai
 - [x] **Change hints.**
   - Settings live in `Ai:Connector:Indexing:ChangeHints`: `Enabled`, `Interval` (30 s) and `Path`
     (`/webhooks/app-changes`).
-  - The secret is `Ai:Connector:Platform:WebhookSecret`: `whsec_` plus base64 of at least 16 bytes. It is checked at
-    startup when hints are on.
+  - The secret is `Ai:Connector:Platform:WebhookSecret` (or `Instances:n:WebhookSecret`): `whsec_` plus base64 of at
+    least 32 bytes. It is checked at startup when hints are on.
   - `AiChangeHintService` polls each instance's journal head. When the head moves, it posts
     `{ appInstanceId, eventId, occurredAt }` (no data, AD-27).
-  - Each post carries the platform API key and the Standard Webhooks headers:
-    - `webhook-id`: `hint_…`
-    - `webhook-timestamp`
-    - `webhook-signature`: `v1,<HMAC-SHA256 of id.ts.body>`
+  - Each post carries the platform API key and an RFC 9421 signature (`hmac-sha256` over method, authority, path,
+    content type and content digest; key id = app instance).
   - **Changed from the plan:**
     - It uses its own signer of a few lines. `Modulus.Webhooks` is a store-backed delivery system the connector should
       not depend on.
@@ -880,7 +878,8 @@ Known limits of 6b (follow-ups):
 
 - [x] **Inside Modulus (built).** The kit is the package `Modulus.AI.Connector.Testing` (no platform package). It has
   two parts:
-  - `AiFakePlatform` is the fake platform. It signs envelopes with its own RSA key. A `signedByStranger` envelope and
+  - `AiFakePlatform` is the fake platform. It signs envelopes with its own ES256 key (`SigningAlgorithm` selects
+    ML-DSA-65) and binds them to each request it builds. A `signedByStranger` envelope and
     an unsigned one are also available. It receives revocation signals on the connector's internal HTTP clients and
     records every call, and `FailNext` makes it refuse to test retries. `platform.Configure(services)` points the
     connector at it. That covers the API-key hash, issuer, keys, base URL, two instances (one per company), no settle
@@ -1030,10 +1029,11 @@ Everything still open, by owner. 6a–6d are built (2026-10-04). The items below
 <!-- source: docs/AI_CONNECTOR_CONTRACT.md -->
 ## AI connector wire contract v1 (platform-neutral)
 
-This document describes the HTTP contract that an application exposes so an external AI platform can use it. It is
+This document summarizes the HTTP contract that an application exposes so an external AI platform can use it. The
+normative text, OpenAPI files, test vectors and a language-neutral conformance runner are the AI Platform's
+`contracts/` folder; where this summary differs, they win. It is
 written so that **any stack** (not only Modulus) can implement it. `Modulus.AI.Connector` is the reference
-implementation; the shapes below come from `src/ai/Modulus.AI.Connector/Contract/WireContract.cs`, and where the two
-differ the source wins.
+implementation; the shapes below come from `src/ai/Modulus.AI.Connector/Contract/WireContract.cs`.
 
 ### Principles
 
@@ -1057,38 +1057,44 @@ differ the source wins.
 
 ### Authentication
 
-| Call kind | Header | Meaning |
-|---|---|---|
-| Platform itself (`manifest`, `health`, `extract`, `changes`) | `Authorization: ApiKey <key>` | The app stores only SHA-256 hashes of at most two keys (rotation without downtime). |
-| On behalf of a user (everything else) | `Authorization: ApiKey <key>` **and** `AiPlatform-Envelope: <jwt>` | The envelope is a short-lived JWT signed by the platform. |
+Every call carries **both** headers:
 
-Envelope rules (all must hold, else `DENIED`):
+- `Authorization: ApiKey <key>`: the app stores only SHA-256 hashes of at most two keys (rotation without downtime).
+- `AiPlatform-Envelope: <jwt>`: a short-lived JWT signed by the platform, good for one request. Its `token_use` is
+  `service` for `manifest`, `health`, `extract` and `changes` (no `sub`), and `user` for everything else.
 
-- Signed with an asymmetric algorithm (RSA, RSA-PSS or ECDSA) against the platform's published JWKS; issuer matches.
-- `aud` contains the `app_instance_id` claim; the instance must be mapped to that `tenant_id` in the app.
-- Has `jti` and `iat`; `exp - iat` is capped (default 5 min; the platform issues about 60 s); clock skew about 30 s.
-- `jti` was not seen before (replay protection). It is checked per process by default; with an `IDistributedLock` registered
-  (Redis in a multi-replica deployment) it is checked cluster-wide.
-- Claims read: `sub` (the user, configurable), `email`, `tenant_id`, `app_instance_id`, `correlation_id`.
-- The user resolves to an active account in the app; when the instance maps to a company, the company is active and
-  the user is a member.
+Envelope rules (all must hold, else `401 DENIED`):
+
+- Header: `typ` = `aip-envelope+jwt`, a `kid` found in the platform's JWKS, and the **one** algorithm configured for the
+  app instance, `ES256` (default) or `ML-DSA-65`. `jwk`, `jku`, `x5u`, `x5c` and `crit` are refused. The token is
+  strictly encoded: unpadded base64url, no repeated JSON member.
+- `iss` matches; `aud` contains `app_instance_id`; the instance is mapped to that `tenant_id` in the app.
+- `jti`, `iat`, `correlation_id` present; `exp - iat` at most 2 minutes; clock skew 30 s.
+- Bound to the request: `htm` = method; `path` = path and query relative to the connector's base, as sent;
+  `body_sha256` = unpadded base64url SHA-256 of the raw body (of the empty string when there is none).
+- `jti` not seen before. Checked per process by default; with an `IDistributedLock` (Redis) across replicas.
+- For a user call, `sub` (configurable) resolves to an active account and, when the instance maps to a company, the
+  company is active and the user is a member.
+
+The optional `act` claim is a Modulus extension, not part of contract v1: it can only narrow the user's access to an
+integration role.
 
 ### Endpoints
 
 | Method and path | Auth | Purpose |
 |---|---|---|
-| `GET /manifest` | key | What the app offers (below). |
-| `GET /health` | key | `{ "status": "ok", "contractVersion": "1" }` |
-| `POST /capabilities/{name}:execute` | key + envelope | Run a capability. Body `{ "args": { ... } }`. Answer `CapabilityResult`. |
-| `POST /resources:get` | key + envelope | Body `{ "resourceType", "resourceId" }`. Answer `AppResource` (only fields the user may see). |
-| `POST /authz/scope` | key + envelope | What the user may do: `AccessScope`. |
-| `POST /authz/resources:check` | key + envelope | Body `{ "resources": [ResourceReference] }` (batch capped, default 100). Answer decisions in request order. |
-| `POST /authz/fields:check` | key + envelope | Body `{ "resource", "fields": [..] }`. Answer `{ "allowedFields": [..] }`. |
-| `GET /extract?appInstanceId&resourceType&cursor&limit` | key (service identity) | Paged full extraction for indexing. |
-| `GET /changes?appInstanceId&since&limit` | key (service identity) | Incremental changes after a cursor. |
+| `GET /manifest` | key + service envelope | What the app offers (below). |
+| `GET /health` | key + service envelope | `{ "status": "ok", "contractVersion": "1" }` |
+| `POST /capabilities/{name}:execute` | key + user envelope | Run a capability. Body `{ "args": { ... } }`. Answer `CapabilityResult`. |
+| `POST /resources:get` | key + user envelope | Body `{ "resourceType", "resourceId" }`. Answer `AppResource` (only fields the user may see). |
+| `POST /authz/scope` | key + user envelope | What the user may do: `AccessScope`. |
+| `POST /authz/resources:check` | key + user envelope | Body `{ "resources": [ResourceReference] }` (batch capped, default 100). Answer decisions in request order. |
+| `POST /authz/fields:check` | key + user envelope | Body `{ "resource", "fields": [..] }`. Answer `{ "allowedFields": [..] }`. |
+| `GET /extract?resourceType&cursor&limit` | key + service envelope | Paged full extraction for indexing. |
+| `GET /changes?since&limit` | key + service envelope | Incremental changes after a cursor. |
 
-`extract` and `changes` run as a per-instance **indexing identity** (a role in the instance's company), not as a user.
-An unconfigured `appInstanceId` is `403`.
+`extract` and `changes` run as the **indexing identity** of the envelope's app instance (a role in the instance's
+company), not as a user.
 
 ### Shapes
 
@@ -1123,6 +1129,7 @@ ChangesPage         { changes[], cursor, hasMore }                 // pass curso
 |---|---|---|
 | `DENIED` | Not allowed, or any authentication failure (`401`/`403`) | Final, never retried |
 | `NOT_FOUND` | No such capability, resource type or record, or the user may not know it exists | Final |
+| `CURSOR_EXPIRED` | Changes after the cursor are no longer retained (`410`) | Extract again |
 | `UNAVAILABLE` | Timeout or failing dependency (default call timeout 10 s) | Retried |
 | `RATE_LIMITED` | Too many calls | Retried with back-off |
 | `INVALID_REQUEST` | Arguments do not match the input schema | Treated as a deny |
@@ -1138,7 +1145,7 @@ The platform builds its own embeddings and vector index from `/extract` and `/ch
    journal. Changes younger than a settle delay (default 5 s) are withheld so an earlier, still-committing sequence
    number is not skipped.
 4. **Access metadata per record** (`access.requiredPermissions`, `access.dataScopes`) for platform-side pre-filtering.
-5. **Optional change hint**: a signed `{ appInstanceId, eventId, occurredAt }` POST (Standard Webhooks signature) so the
+5. **Optional change hint**: a signed `{ appInstanceId, eventId, occurredAt }` POST (RFC 9421 `hmac-sha256` signature) so the
    platform polls `/changes` sooner. A hint never carries data.
 
 **Retrieval rule for platform implementers:** pre-filtering by `access` is an optimization only. Before a retrieved

@@ -197,6 +197,95 @@ public sealed class ChangeJournalTests : IAsyncLifetime
         unchanged.Should().Be(first);
     }
 
+    [Fact]
+    public async Task A_cursor_the_purge_may_have_overtaken_is_refused()
+    {
+        Task<AiJournalPage> Read(string? cursor) => _host.InAsync(null, sp => sp.GetRequiredService<EfAiChangeFeed>()
+            .ReadAsync(JournalTestHost.CompanyA.TenantId, cursor, 10, _host.Time.Now));
+        await AddAsync(JournalTestHost.CompanyA, "P");
+        var page = await Read(null);
+
+        _host.Time.Advance(TimeSpan.FromDays(29));
+        var still = await Read(page.Cursor);
+        _host.Time.Advance(TimeSpan.FromDays(2));
+        var old = () => Read(page.Cursor);
+
+        await old.Should().ThrowAsync<AiCursorExpiredException>();
+        (await Read(still.Cursor)).Changes.Should().BeEmpty("a cursor in use stays good");
+    }
+
+    [Fact]
+    public async Task A_first_read_never_returns_a_cursor_that_has_already_expired()
+    {
+        Task<AiJournalPage> Read(string? cursor) => _host.InAsync(null, sp => sp.GetRequiredService<EfAiChangeFeed>()
+            .ReadAsync(JournalTestHost.CompanyA.TenantId, cursor, 1, _host.Time.Now));
+        // Two rows past retention that the hourly purge has not reached yet, and one inside it.
+        await AddAsync(JournalTestHost.CompanyA, "Old 1");
+        await AddOrderAsync("Old 2");
+        await AddAsync(JournalTestHost.CompanyA, "Old 3");
+        _host.Time.Advance(TimeSpan.FromDays(30) + TimeSpan.FromMinutes(1));
+        await AddAsync(JournalTestHost.CompanyA, "New");
+
+        var page = await Read(null);
+        var changes = page.Changes.ToList();
+        while (page.HasMore)
+        {
+            page = await Read(page.Cursor);
+            changes.AddRange(page.Changes);
+        }
+
+        changes.Should().ContainSingle("rows past retention are no longer offered");
+    }
+
+    [Fact]
+    public async Task With_the_purge_off_every_row_stays_readable_and_no_cursor_expires()
+    {
+        await using var kept = new JournalTestHost(s => s.Configure<AiChangeJournalOptions>(o => o.PurgeInterval = TimeSpan.Zero));
+        Task<AiJournalPage> Read(string? cursor) => kept.InAsync(null, sp => sp.GetRequiredService<EfAiChangeFeed>()
+            .ReadAsync(JournalTestHost.CompanyA.TenantId, cursor, 1, kept.Time.Now));
+        foreach (var name in new[] { "Old 1", "Old 2" })
+        {
+            await kept.InAsync(JournalTestHost.CompanyA, async sp =>
+            {
+                var db = sp.GetRequiredService<ShopDbContext>();
+                db.Products.Add(new Product { Name = name });
+                await db.SaveChangesAsync();
+            });
+        }
+
+        kept.Time.Advance(TimeSpan.FromDays(90));
+        var first = await Read(null);
+        kept.Time.Advance(TimeSpan.FromDays(90));
+        var second = await Read(first.Cursor);
+
+        first.Changes.Should().ContainSingle();
+        second.Changes.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task With_the_purge_off_a_cursor_behind_rows_purged_earlier_is_still_refused()
+    {
+        await using var off = new JournalTestHost(s => s.Configure<AiChangeJournalOptions>(o => o.PurgeInterval = TimeSpan.Zero));
+        Task<AiJournalPage> Read(string? cursor) => off.InAsync(null, sp => sp.GetRequiredService<EfAiChangeFeed>()
+            .ReadAsync(JournalTestHost.CompanyA.TenantId, cursor, 1, off.Time.Now));
+        foreach (var name in new[] { "Read", "Unread" })
+        {
+            await off.InAsync(JournalTestHost.CompanyA, async sp =>
+            {
+                var db = sp.GetRequiredService<ShopDbContext>();
+                db.Products.Add(new Product { Name = name });
+                await db.SaveChangesAsync();
+            });
+        }
+
+        var page = await Read(null);
+        off.Time.Advance(TimeSpan.FromDays(31));
+        await off.Purger(TimeSpan.FromDays(30)).PurgeAsync(CancellationToken.None); // the purge of before it was turned off
+        var old = () => Read(page.Cursor);
+
+        await old.Should().ThrowAsync<AiCursorExpiredException>();
+    }
+
     [Theory]
     [InlineData("not base64 !")]
     [InlineData("bm90IGpzb24")] // "not json"

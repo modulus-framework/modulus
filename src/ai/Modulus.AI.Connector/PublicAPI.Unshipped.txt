@@ -1,1 +1,17 @@
 #nullable enable
+const Modulus.AI.Connector.AiEnvelopeClaims.BodyHash = "body_sha256" -> string!
+const Modulus.AI.Connector.AiEnvelopeClaims.HttpMethod = "htm" -> string!
+const Modulus.AI.Connector.AiEnvelopeClaims.Path = "path" -> string!
+const Modulus.AI.Connector.AiEnvelopeClaims.TokenUse = "token_use" -> string!
+const Modulus.AI.Connector.AiEnvelopeClaims.Type = "aip-envelope+jwt" -> string!
+Modulus.AI.Connector.AiAppInstanceOptions.SigningAlgorithm.get -> string?
+Modulus.AI.Connector.AiAppInstanceOptions.SigningAlgorithm.set -> void
+Modulus.AI.Connector.AiAppInstanceOptions.WebhookSecret.get -> string?
+Modulus.AI.Connector.AiAppInstanceOptions.WebhookSecret.set -> void
+Modulus.AI.Connector.AiPlatformOptions.SigningAlgorithm.get -> string!
+Modulus.AI.Connector.AiPlatformOptions.SigningAlgorithm.set -> void
+const Modulus.AI.Connector.Contract.ConnectorErrorCodes.CursorExpired = "CURSOR_EXPIRED" -> string!
+Modulus.AI.Connector.Data.AiCursorExpiredException
+Modulus.AI.Connector.Data.AiCursorExpiredException.AiCursorExpiredException(string! message, System.Exception! innerException) -> void
+Modulus.AI.Connector.Data.AiCursorExpiredException.AiCursorExpiredException(string! message) -> void
+Modulus.AI.Connector.Data.AiCursorExpiredException.AiCursorExpiredException() -> void

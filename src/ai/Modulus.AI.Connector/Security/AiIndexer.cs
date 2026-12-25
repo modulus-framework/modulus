@@ -9,8 +9,7 @@ using Modulus.Core.Abstractions;
 /// <summary>
 /// The service identity the platform's ingestion reads as (<c>/extract</c>, <c>/changes</c>): no user, the configured
 /// <see cref="AiIndexingOptions.Roles"/> in the instance's company, so the app's grant store decides what the index may
-/// hold. The platform authenticates with its API key only; the app instance is named by the <c>appInstanceId</c> query
-/// parameter and must be configured.
+/// hold. The app instance is the one the service envelope was signed for.
 /// </summary>
 internal static class AiIndexer
 {
@@ -20,28 +19,16 @@ internal static class AiIndexer
     /// <summary>The claim marking the indexing identity.</summary>
     public const string Claim = "ai_indexer";
 
-    public static async Task<IResult> RunAsync(
-        HttpContext http,
-        string? appInstanceId,
-        Func<AiConnectorService, AiAppInstanceOptions, Task<IResult>> work)
+    public static async Task<IResult> RunAsync(HttpContext http, Func<AiConnectorService, AiAppInstanceOptions, Task<IResult>> work)
     {
         var services = http.RequestServices;
         var options = services.GetRequiredService<IOptions<ModulusAiConnectorOptions>>().Value;
-        var instance = options.Instances.FirstOrDefault(i => string.Equals(i.AppInstanceId, appInstanceId, StringComparison.Ordinal));
-        if (instance is null)
+        if (AiServiceCall.Of(http)?.Instance is not { } instance)
         {
-            services.GetRequiredService<ISecurityAuditLog>().Record(new SecurityAuditEvent
-            {
-                Category = SecurityAuditCategories.Ai,
-                Action = "connector.indexer",
-                Outcome = SecurityAuditOutcomes.Denied,
-                Actor = Actor,
-                Details = new Dictionary<string, string?> { ["reason"] = "unknown app instance", ["appInstanceId"] = appInstanceId },
-            });
             return Results.Json(
-                new ConnectorError(ConnectorErrorCodes.Denied, "Unknown app instance."),
+                new ConnectorError(ConnectorErrorCodes.Denied, "The request could not be authenticated."),
                 ConnectorJson.Options,
-                statusCode: StatusCodes.Status403Forbidden);
+                statusCode: StatusCodes.Status401Unauthorized);
         }
 
         // The key must be the one bound to this instance: with several instances, one shared key would read every company's index.
@@ -53,7 +40,7 @@ internal static class AiIndexer
                 Action = "connector.indexer",
                 Outcome = SecurityAuditOutcomes.Denied,
                 Actor = Actor,
-                Details = new Dictionary<string, string?> { ["reason"] = "api key not bound to app instance", ["appInstanceId"] = appInstanceId },
+                Details = new Dictionary<string, string?> { ["reason"] = "api key not bound to app instance", ["appInstanceId"] = instance.AppInstanceId },
             });
             return Results.Json(
                 new ConnectorError(ConnectorErrorCodes.Denied, "This API key is not bound to the app instance."),

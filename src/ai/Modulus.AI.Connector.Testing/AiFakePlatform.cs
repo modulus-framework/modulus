@@ -32,9 +32,13 @@ public sealed class AiFakePlatform : IDisposable
     public const string DefaultBaseUrl = "https://ai-platform.conformance.invalid";
 
     private const string KeyId = "conformance-key";
+    private const string MlDsaAlgorithm = "ML-DSA-65";
 
-    private readonly RSA _key = RSA.Create(2048);
-    private readonly RSA _strangerKey = RSA.Create(2048);
+    private readonly ECDsa _ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private readonly ECDsa _strangerEcdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private MLDsa? _mlDsa;
+    private MLDsa? _strangerMlDsa;
+    private readonly ConcurrentDictionary<string, (SecurityTokenDescriptor Descriptor, bool Stranger)> _issued = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<AiPlatformCall> _calls = new();
     private readonly ConcurrentQueue<HttpStatusCode> _failures = new();
     private readonly SemaphoreSlim _signal = new(0);
@@ -46,22 +50,28 @@ public sealed class AiFakePlatform : IDisposable
     {
         ApiKey = "conformance-platform-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         ConnectorApiKey = "conformance-connector-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-        var parameters = _key.ExportParameters(false);
-        SigningKeys = JsonSerializer.Serialize(new
-        {
-            keys = new[]
-            {
-                new
-                {
-                    kty = "RSA",
-                    use = "sig",
-                    alg = SecurityAlgorithms.RsaSha256,
-                    kid = KeyId,
-                    n = Base64UrlEncoder.Encode(parameters.Modulus),
-                    e = Base64UrlEncoder.Encode(parameters.Exponent),
-                },
-            },
-        });
+    }
+
+    /// <summary>The algorithm envelopes are signed with: <c>ES256</c> (the default) or <c>ML-DSA-65</c>.</summary>
+    public string SigningAlgorithm { get; init; } = SecurityAlgorithms.EcdsaSha256;
+
+    private object PublicKey()
+    {
+        if (SigningAlgorithm == MlDsaAlgorithm)
+            return new { kty = "AKP", use = "sig", alg = MlDsaAlgorithm, kid = KeyId, pub = Base64UrlEncoder.Encode(MlDsaKey(false).ExportMLDsaPublicKey()) };
+        var point = _ecdsa.ExportParameters(false).Q;
+        return new { kty = "EC", crv = "P-256", use = "sig", alg = SecurityAlgorithms.EcdsaSha256, kid = KeyId, x = Base64UrlEncoder.Encode(point.X), y = Base64UrlEncoder.Encode(point.Y) };
+    }
+
+    private MLDsa MlDsaKey(bool stranger)
+        => stranger ? _strangerMlDsa ??= MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65) : _mlDsa ??= MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+
+    private SigningCredentials Credentials(bool stranger)
+    {
+        SecurityKey key = SigningAlgorithm == MlDsaAlgorithm
+            ? new MlDsaSecurityKey(MlDsaKey(stranger)) { KeyId = KeyId }
+            : new ECDsaSecurityKey(stranger ? _strangerEcdsa : _ecdsa) { KeyId = KeyId };
+        return new SigningCredentials(key, SigningAlgorithm);
     }
 
     /// <summary>The envelopes' <c>iss</c>.</summary>
@@ -104,7 +114,7 @@ public sealed class AiFakePlatform : IDisposable
     public string ConnectorApiKey { get; }
 
     /// <summary>The platform's published signing keys (a JWKS document).</summary>
-    public string SigningKeys { get; }
+    public string SigningKeys => JsonSerializer.Serialize(new { keys = new[] { PublicKey() } });
 
     /// <summary>Every call the app made to the platform, in order.</summary>
     public IReadOnlyList<AiPlatformCall> Calls => [.. _calls];
@@ -148,6 +158,7 @@ public sealed class AiFakePlatform : IDisposable
             o.Platform.Issuer = Issuer;
             o.Platform.JwksUrl = null;
             o.Platform.SigningKeys = SigningKeys;
+            o.Platform.SigningAlgorithm = SigningAlgorithm;
             o.Platform.BaseUrl = BaseUrl;
             o.Platform.ApiKey = ConnectorApiKey;
             o.Platform.RevocationMaxBackoff = TimeSpan.FromMilliseconds(50);
@@ -173,6 +184,7 @@ public sealed class AiFakePlatform : IDisposable
     /// for <paramref name="appInstanceId"/> (default <see cref="AppInstanceId"/>) of <paramref name="platformTenantId"/>
     /// (default <see cref="PlatformTenantId"/>), valid for 60 seconds. <paramref name="tweak"/> changes the token before
     /// it is signed; <paramref name="signedByStranger"/> signs it with a key the app does not know.
+    /// <see cref="Request"/> binds it to the request's method, path and body unless <paramref name="tweak"/> set those claims.
     /// </summary>
     public string Envelope(
         string user,
@@ -183,36 +195,80 @@ public sealed class AiFakePlatform : IDisposable
         bool signedByStranger = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(user);
+        var descriptor = Descriptor(appInstanceId, platformTenantId, "user");
+        descriptor.Claims[AiEnvelopeClaims.Subject] = user;
+        descriptor.Claims[userClaim] = user;
+        return Issue(descriptor, tweak, signedByStranger);
+    }
+
+    /// <summary>
+    /// A signed envelope for one of the platform's own calls (<c>/manifest</c>, <c>/health</c>, <c>/extract</c>,
+    /// <c>/changes</c>), which names no user. <see cref="Request"/> adds one itself on those paths when given none.
+    /// </summary>
+    public string ServiceEnvelope(string? appInstanceId = null, string? platformTenantId = null, Action<SecurityTokenDescriptor>? tweak = null)
+        => Issue(Descriptor(appInstanceId, platformTenantId, "service"), tweak, stranger: false);
+
+    private SecurityTokenDescriptor Descriptor(string? appInstanceId, string? platformTenantId, string use)
+    {
         var instance = appInstanceId ?? AppInstanceId;
         var now = DateTime.UtcNow;
-        var descriptor = new SecurityTokenDescriptor
+        return new SecurityTokenDescriptor
         {
             Issuer = Issuer,
             Audience = instance,
+            TokenType = AiEnvelopeClaims.Type,
             IssuedAt = now,
             NotBefore = now,
             Expires = now.AddSeconds(60),
             Claims = new Dictionary<string, object>
             {
                 ["jti"] = Guid.NewGuid().ToString("N"),
-                [AiEnvelopeClaims.Subject] = user,
-                [userClaim] = user,
+                [AiEnvelopeClaims.TokenUse] = use,
                 [AiEnvelopeClaims.TenantId] = platformTenantId ?? PlatformTenantId,
                 [AiEnvelopeClaims.AppInstanceId] = instance,
                 [AiEnvelopeClaims.CorrelationId] = "conformance-" + Guid.NewGuid().ToString("N")[..8],
             },
-            SigningCredentials = new SigningCredentials(
-                new RsaSecurityKey(signedByStranger ? _strangerKey : _key) { KeyId = KeyId }, SecurityAlgorithms.RsaSha256),
         };
+    }
+
+    private string Issue(SecurityTokenDescriptor descriptor, Action<SecurityTokenDescriptor>? tweak, bool stranger)
+    {
         tweak?.Invoke(descriptor);
-        return new JsonWebTokenHandler().CreateToken(descriptor);
+        descriptor.SigningCredentials ??= Credentials(stranger);
+        var token = new JsonWebTokenHandler().CreateToken(descriptor);
+        _issued[token] = (descriptor, stranger);
+        return token;
+    }
+
+    // Signs an envelope this platform issued again with the request's binding; claims the caller set are left alone.
+    private string Bind(string envelope, HttpMethod method, string path, string body)
+    {
+        if (!_issued.TryGetValue(envelope, out var issued))
+            return envelope;
+
+        var claims = new Dictionary<string, object>(issued.Descriptor.Claims);
+        claims.TryAdd(AiEnvelopeClaims.HttpMethod, method.Method);
+        claims.TryAdd(AiEnvelopeClaims.Path, path);
+        claims.TryAdd(AiEnvelopeClaims.BodyHash, Base64UrlEncoder.Encode(SHA256.HashData(Encoding.UTF8.GetBytes(body))));
+        var source = issued.Descriptor;
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = source.Issuer,
+            Audience = source.Audience,
+            TokenType = source.TokenType,
+            IssuedAt = source.IssuedAt,
+            NotBefore = source.NotBefore,
+            Expires = source.Expires,
+            SigningCredentials = source.SigningCredentials,
+            Claims = claims,
+        });
     }
 
     /// <summary>An unsigned (<c>alg: none</c>) envelope with the claims of a valid one.</summary>
     public string UnsignedEnvelope(string user)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var header = Base64UrlEncoder.Encode("""{"alg":"none","typ":"JWT"}""");
+        var header = Base64UrlEncoder.Encode("""{"alg":"none","typ":"aip-envelope+jwt"}""");
         var payload = Base64UrlEncoder.Encode(JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["iss"] = Issuer,
@@ -231,6 +287,8 @@ public sealed class AiFakePlatform : IDisposable
     /// <summary>
     /// A request to the connector at <paramref name="path"/> (relative to <paramref name="pathPrefix"/>) with the
     /// platform's API key (or <paramref name="apiKey"/>; empty sends none), the envelope when given, and a JSON body.
+    /// An envelope of this platform is bound to the request. Without one, the platform's own paths get a service
+    /// envelope; an empty <paramref name="envelope"/> sends none.
     /// </summary>
     public HttpRequestMessage Request(
         HttpMethod method,
@@ -246,8 +304,10 @@ public sealed class AiFakePlatform : IDisposable
         var key = apiKey ?? ApiKey;
         if (key.Length > 0)
             request.Headers.Authorization = new AuthenticationHeaderValue("ApiKey", key);
-        if (envelope is not null)
-            request.Headers.Add("AiPlatform-Envelope", envelope);
+        if (envelope is null && path.Split('?')[0] is "/manifest" or "/health" or "/extract" or "/changes")
+            envelope = ServiceEnvelope();
+        if (!string.IsNullOrEmpty(envelope))
+            request.Headers.Add("AiPlatform-Envelope", Bind(envelope, method, path, json ?? string.Empty));
         if (json is not null)
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         return request;
@@ -277,8 +337,10 @@ public sealed class AiFakePlatform : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        _key.Dispose();
-        _strangerKey.Dispose();
+        _ecdsa.Dispose();
+        _strangerEcdsa.Dispose();
+        _mlDsa?.Dispose();
+        _strangerMlDsa?.Dispose();
         _signal.Dispose();
     }
 

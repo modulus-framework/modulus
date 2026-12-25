@@ -14,7 +14,7 @@ public sealed class ConnectorAuthenticationTests
         => e.Details is not null && e.Details.TryGetValue("reason", out var reason) ? reason : null;
 
     [Fact]
-    public async Task Manifest_needs_only_the_api_key()
+    public async Task Manifest_needs_the_api_key_and_a_service_envelope()
     {
         await using var host = await ConnectorTestHost.StartAsync();
 
@@ -93,7 +93,7 @@ public sealed class ConnectorAuthenticationTests
     public async Task An_envelope_signed_by_another_key_is_denied()
     {
         await using var host = await ConnectorTestHost.StartAsync();
-        using var other = RSA.Create(2048);
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
         var response = await host.PostAsync(Search, "{}", host.Envelope(key: other));
 

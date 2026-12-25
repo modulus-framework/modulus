@@ -1,9 +1,11 @@
 using Modulus.Core.Abstractions;
 namespace Modulus.AI.Connector;
 
+using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -24,6 +26,21 @@ public static class AiEnvelopeClaims
 
     /// <summary>The platform's correlation id of the question.</summary>
     public const string CorrelationId = "correlation_id";
+
+    /// <summary><c>user</c> for a call on behalf of a user, <c>service</c> for the platform's own calls.</summary>
+    public const string TokenUse = "token_use";
+
+    /// <summary>The HTTP method the envelope is bound to.</summary>
+    public const string HttpMethod = "htm";
+
+    /// <summary>The contract path and query the envelope is bound to, relative to the connector's base URL.</summary>
+    public const string Path = "path";
+
+    /// <summary>Base64url SHA-256 of the raw request body the envelope is bound to.</summary>
+    public const string BodyHash = "body_sha256";
+
+    /// <summary>The <c>typ</c> header of an envelope.</summary>
+    public const string Type = "aip-envelope+jwt";
 
     /// <summary>
     /// The agent acting for the user, when the question came through an agent (A9-1): an integration role, <c>integration:{clientId}</c>.
@@ -82,6 +99,9 @@ internal sealed record AiEnvelope(
     string? CorrelationId,
     DateTimeOffset ExpiresAt);
 
+/// <summary>What the envelope must match: the request it arrived with, and whether that is a user or a service call.</summary>
+internal sealed record AiRequestBinding(string Method, string Path, string BodyHash, bool Service);
+
 /// <summary>The outcome of envelope verification: the envelope, or why it was refused (for the audit trail only).</summary>
 internal readonly record struct AiEnvelopeResult(AiEnvelope? Envelope, string? Failure)
 {
@@ -136,7 +156,7 @@ internal sealed class AiPlatformKeyProvider(
                     }
                     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ArgumentException)
                     {
-                        // Keep the last good keys; verification fails closed if none match.
+                        // Keep the keys until they age out; verification fails closed if none match.
                         logger.LogWarning(ex, "Fetching the AI platform's signing keys from {JwksUrl} failed.", platform.JwksUrl);
                     }
                 }
@@ -147,7 +167,8 @@ internal sealed class AiPlatformKeyProvider(
             }
         }
 
-        return [.. _inline, .. _remote];
+        // Keys older than the cache limit are not used, so a key the platform withdrew does not outlive an outage.
+        return clock.GetUtcNow() - _fetchedAt > platform.KeyRefreshInterval ? _inline : [.. _inline, .. _remote];
     }
 }
 
@@ -194,29 +215,36 @@ internal sealed class AiEnvelopeReplayCache(TimeProvider clock, IDistributedLock
 }
 
 /// <summary>
-/// Verifies the platform-signed envelope (AD-25, FR-27): signature against the published keys, issuer, audience = the
-/// app instance, lifetime (with the configured skew and a cap on <c>exp - iat</c>), a unique id that was not seen
-/// before, and the tenant and app instance claims.
+/// Verifies the platform-signed envelope (AD-25, FR-27, SEC-29, SEC-43): a strictly encoded token with no key of its
+/// own, the algorithm configured for the app instance, a signature from the published keys, issuer, audience = the app
+/// instance, lifetime (with the configured skew and a cap on <c>exp - iat</c>), the binding to this request (method,
+/// path, body and user or service use) and a unique id that was not seen before.
 /// </summary>
 internal sealed class AiEnvelopeValidator(
     AiPlatformKeyProvider keys,
     AiEnvelopeReplayCache replays,
     IOptions<ModulusAiConnectorOptions> options)
 {
-    private static readonly string[] Algorithms =
-    [
-        SecurityAlgorithms.RsaSha256, SecurityAlgorithms.RsaSha384, SecurityAlgorithms.RsaSha512,
-        SecurityAlgorithms.RsaSsaPssSha256, SecurityAlgorithms.RsaSsaPssSha384, SecurityAlgorithms.RsaSsaPssSha512,
-        SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.EcdsaSha384, SecurityAlgorithms.EcdsaSha512,
-    ];
+    /// <summary>The algorithms an app instance may be configured with. The envelope never chooses among them.</summary>
+    internal static readonly string[] Algorithms = [SecurityAlgorithms.EcdsaSha256, "ML-DSA-65"];
+
+    // A key or key location inside the token, and extensions this connector does not understand.
+    private static readonly string[] ForbiddenHeaders = ["jwk", "jku", "x5u", "x5c", "crit"];
 
     private readonly JsonWebTokenHandler _handler = new() { MapInboundClaims = false };
 
-    public async Task<AiEnvelopeResult> ValidateAsync(string token, CancellationToken ct)
+    public async Task<AiEnvelopeResult> ValidateAsync(string token, AiRequestBinding request, CancellationToken ct)
     {
         var connector = options.Value;
         if (string.IsNullOrWhiteSpace(connector.Platform.Issuer))
             return AiEnvelopeResult.Fail("no platform issuer configured");
+
+        if (ReadHeader(token) is not { } header)
+            return AiEnvelopeResult.Fail("envelope is not a strictly encoded token");
+        if (header.ForbiddenMember is { } member)
+            return AiEnvelopeResult.Fail($"envelope header carries {member}");
+        if (!Algorithms.Contains(header.Algorithm, StringComparer.Ordinal))
+            return AiEnvelopeResult.Fail("envelope algorithm is not allowed");
 
         var result = await ValidateWithKeysAsync(token, connector, forceRefresh: false, ct).ConfigureAwait(false);
         if (result.Exception is SecurityTokenSignatureKeyNotFoundException)
@@ -241,6 +269,22 @@ internal sealed class AiEnvelopeValidator(
         if (!jwt.Audiences.Contains(instance, StringComparer.Ordinal))
             return AiEnvelopeResult.Fail("envelope audience is not its app instance");
 
+        var configured = connector.Instances.FirstOrDefault(i => string.Equals(i.AppInstanceId, instance, StringComparison.Ordinal));
+        if (header.Algorithm != (configured?.SigningAlgorithm ?? connector.Platform.SigningAlgorithm))
+            return AiEnvelopeResult.Fail("envelope algorithm is not the one configured for the app instance");
+        if (jwt.IssuedAt > DateTime.UtcNow + connector.Platform.ClockSkew)
+            return AiEnvelopeResult.Fail("envelope issued in the future");
+        if (string.IsNullOrWhiteSpace(Claim(AiEnvelopeClaims.CorrelationId)))
+            return AiEnvelopeResult.Fail("envelope has no correlation id");
+        if (Claim(AiEnvelopeClaims.TokenUse) != (request.Service ? "service" : "user"))
+            return AiEnvelopeResult.Fail("envelope is not for this kind of call");
+        if (request.Service && jwt.TryGetClaim(AiEnvelopeClaims.Subject, out _))
+            return AiEnvelopeResult.Fail("service envelope names a user");
+        if (Claim(AiEnvelopeClaims.HttpMethod) != request.Method
+            || Claim(AiEnvelopeClaims.Path) != request.Path
+            || Claim(AiEnvelopeClaims.BodyHash) != request.BodyHash)
+            return AiEnvelopeResult.Fail("envelope is bound to another request");
+
         var expiresAt = new DateTimeOffset(jwt.ValidTo, TimeSpan.Zero);
         if (!await replays.TryRecordAsync(jwt.Id, expiresAt + connector.Platform.ClockSkew, ct).ConfigureAwait(false))
             return AiEnvelopeResult.Fail("envelope replayed");
@@ -263,6 +307,9 @@ internal sealed class AiEnvelopeValidator(
             ValidAudiences = connector.Instances.Select(i => i.AppInstanceId).ToList(),
             IssuerSigningKeys = signingKeys,
             ValidAlgorithms = Algorithms,
+            ValidTypes = [AiEnvelopeClaims.Type],
+            // Only the key the header names: an unknown kid is refused, not tried against every published key.
+            TryAllIssuerSigningKeys = false,
             RequireSignedTokens = true,
             RequireExpirationTime = true,
             ValidateIssuer = true,
@@ -272,4 +319,38 @@ internal sealed class AiEnvelopeValidator(
             ClockSkew = connector.Platform.ClockSkew,
         }).ConfigureAwait(false);
     }
+
+    private sealed record Header(string Algorithm, string? ForbiddenMember);
+
+    // The token library accepts padding and repeated members; a signed message must have one reading only.
+    private static Header? ReadHeader(string token)
+    {
+        var parts = token.Split('.');
+        if (parts.Length != 3 || parts.Any(p => !IsBase64Url(p)))
+            return null;
+
+        try
+        {
+            using var header = Parse(parts[0]);
+            using var payload = Parse(parts[1]);
+            if (header.RootElement.ValueKind != JsonValueKind.Object || payload.RootElement.ValueKind != JsonValueKind.Object)
+                return null;
+            var forbidden = ForbiddenHeaders.FirstOrDefault(name => header.RootElement.TryGetProperty(name, out _));
+            var algorithm = header.RootElement.TryGetProperty("alg", out var alg) && alg.ValueKind == JsonValueKind.String
+                ? alg.GetString()!
+                : string.Empty;
+            return new Header(algorithm, forbidden);
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException)
+        {
+            return null;
+        }
+
+        static JsonDocument Parse(string part)
+            => JsonDocument.Parse(Base64Url.DecodeFromChars(part), new JsonDocumentOptions { AllowDuplicateProperties = false });
+    }
+
+    // No padding, no foreign characters, no spare bits in the last character.
+    private static bool IsBase64Url(string part)
+        => part.Length > 0 && Base64Url.IsValid(part) && Base64Url.EncodeToString(Base64Url.DecodeFromChars(part)) == part;
 }

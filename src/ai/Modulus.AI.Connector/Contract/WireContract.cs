@@ -170,6 +170,9 @@ public static class ConnectorErrorCodes
     /// it treats an unknown code as a deny.
     /// </summary>
     public const string InvalidRequest = "INVALID_REQUEST";
+
+    /// <summary>Changes after the cursor are no longer retained; extract again (410).</summary>
+    public const string CursorExpired = "CURSOR_EXPIRED";
 }
 
 /// <summary>The serializer settings of the wire contract.</summary>

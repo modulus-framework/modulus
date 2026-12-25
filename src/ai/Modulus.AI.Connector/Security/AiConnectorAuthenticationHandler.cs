@@ -1,9 +1,12 @@
 namespace Modulus.AI.Connector;
 
+using System.Buffers.Text;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Modulus.AI.Connector.Contract;
 using Modulus.Core.Abstractions;
 using Modulus.MultiTenancy;
@@ -15,7 +18,8 @@ public static class AiConnectorDefaults
     public const string AuthenticationScheme = "ModulusAiConnector";
 
     /// <summary>
-    /// The scheme of calls the platform makes as itself, with no user (manifest, health): the API key only.
+    /// The scheme of calls the platform makes as itself, with no user (manifest, health, extract, changes): the API
+    /// key and a service envelope.
     /// </summary>
     public const string ServiceAuthenticationScheme = "ModulusAiConnector.Service";
 
@@ -44,8 +48,8 @@ public static class AiConnectorDefaults
 /// <summary>Options of one connector scheme.</summary>
 internal sealed class AiConnectorAuthenticationOptions : AuthenticationSchemeOptions
 {
-    /// <summary>Whether a user envelope is required (user calls) or not (the platform's own calls).</summary>
-    public bool RequireEnvelope { get; set; } = true;
+    /// <summary>Whether these are the platform's own calls, which carry a service envelope that names no user.</summary>
+    public bool Service { get; set; }
 }
 
 /// <summary>The verified facts of one connector call, kept on <see cref="HttpContext.Items"/>.</summary>
@@ -61,13 +65,23 @@ internal sealed record AiConnectorCall(
     public void Attach(HttpContext context) => context.Items[Key] = this;
 }
 
+/// <summary>The verified facts of one of the platform's own calls, kept on <see cref="HttpContext.Items"/>.</summary>
+internal sealed record AiServiceCall(AiAppInstanceOptions Instance, AiEnvelope Envelope)
+{
+    private static readonly object Key = new();
+
+    public static AiServiceCall? Of(HttpContext context) => context.Items.TryGetValue(Key, out var value) ? value as AiServiceCall : null;
+
+    public void Attach(HttpContext context) => context.Items[Key] = this;
+}
+
 /// <summary>
 /// Authenticates the AI platform and the user it acts for (AD-25): no browser <c>Origin</c>; an API key whose hash is
 /// configured; a valid, unreplayed envelope for a configured app instance of the right platform tenant; an active
 /// account for the envelope's user; and, when the instance maps to a company, an active company the user is a member
 /// of. The principal is that account (id, roles, company), so the app's permission checks run unchanged. Any failure
-/// is a <c>401</c> <c>DENIED</c>, and its reason goes to the security audit trail only. The service scheme stops after
-/// the API key: it authenticates the platform itself, for calls that name no user.
+/// is a <c>401</c> <c>DENIED</c>, and its reason goes to the security audit trail only. The service scheme takes a
+/// service envelope for a configured app instance and stops there: it authenticates the platform itself.
 /// </summary>
 internal sealed class AiConnectorAuthenticationHandler(
     IOptionsMonitor<AiConnectorAuthenticationOptions> schemeOptions,
@@ -93,18 +107,15 @@ internal sealed class AiConnectorAuthenticationHandler(
             || !AiApiKeys.Matches(authorization[ApiKeyPrefix.Length..].Trim(), options.ApiKeyHashes))
             return Deny("missing or unknown api key", null);
 
-        if (!Options.RequireEnvelope)
-        {
-            var service = new ClaimsIdentity(Scheme.Name);
-            service.AddClaim(new Claim(AiConnectorDefaults.ServiceClaim, "true"));
-            return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(service), Scheme.Name));
-        }
-
         var token = request.Headers[options.Platform.EnvelopeHeader].ToString();
         if (string.IsNullOrWhiteSpace(token))
             return Deny("missing envelope", null);
 
-        var verified = await envelopes.ValidateAsync(token, Context.RequestAborted);
+        if (await HashBodyAsync(request) is not { } bodyHash)
+            return Deny("request body too large", null);
+
+        var binding = new AiRequestBinding(request.Method, ContractPath(request, options.PathPrefix), bodyHash, Options.Service);
+        var verified = await envelopes.ValidateAsync(token, binding, Context.RequestAborted);
         if (verified.Envelope is not { } envelope)
             return Deny(verified.Failure ?? "invalid envelope", null);
 
@@ -113,6 +124,17 @@ internal sealed class AiConnectorAuthenticationHandler(
             && string.Equals(i.PlatformTenantId, envelope.PlatformTenantId, StringComparison.Ordinal));
         if (instance is null)
             return Deny("app instance not mapped to this platform tenant", envelope);
+
+        if (Options.Service)
+        {
+            var service = new ClaimsIdentity(Scheme.Name);
+            service.AddClaim(new Claim(AiConnectorDefaults.ServiceClaim, "true"));
+            service.AddClaim(new Claim(AiConnectorDefaults.AppInstanceClaim, instance.AppInstanceId));
+            service.AddClaim(new Claim(AiConnectorDefaults.PlatformTenantClaim, instance.PlatformTenantId));
+            service.AddClaim(new Claim(AiConnectorDefaults.EnvelopeClaim, envelope.Id));
+            new AiServiceCall(instance, envelope).Attach(Context);
+            return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(service), Scheme.Name));
+        }
 
         if (!envelope.Claims.TryGetValue(options.Users.Claim, out var userValue) || string.IsNullOrWhiteSpace(userValue))
             return Deny("envelope names no user", envelope);
@@ -166,6 +188,41 @@ internal sealed class AiConnectorAuthenticationHandler(
 
         new AiConnectorCall(instance, user, envelope).Attach(Context);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
+    }
+
+    // The contract's largest request is a batch of 100 references; anything near this is not a contract call.
+    private const int MaxBodyBytes = 1024 * 1024;
+
+    // Base64url SHA-256 of the raw body, which is left readable for the endpoint; null when it is too large.
+    private static async Task<string?> HashBodyAsync(HttpRequest request)
+    {
+        request.EnableBuffering();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[8192];
+        var total = 0;
+        int read;
+        while ((read = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted)) > 0)
+        {
+            if ((total += read) > MaxBodyBytes)
+                return null;
+            hash.AppendData(buffer, 0, read);
+        }
+
+        request.Body.Position = 0;
+        return Base64Url.EncodeToString(hash.GetHashAndReset());
+    }
+
+    // The path and query relative to the connector's base, as sent: the raw target where the server gives it.
+    private static string ContractPath(HttpRequest request, string prefix)
+    {
+        prefix = prefix.TrimEnd('/');
+        var mounted = request.PathBase.ToUriComponent() + prefix;
+        var raw = request.HttpContext.Features.Get<IHttpRequestFeature>()?.RawTarget;
+        if (raw is not null && raw.StartsWith(mounted + "/", StringComparison.OrdinalIgnoreCase))
+            return raw[mounted.Length..];
+
+        var path = request.Path.ToUriComponent();
+        return (path.Length >= prefix.Length ? path[prefix.Length..] : path) + request.QueryString.ToUriComponent();
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)

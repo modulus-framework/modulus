@@ -171,6 +171,29 @@ public sealed class ConformanceTests
         platform.Revocations.Select(r => r.AppInstanceId).Should().BeEquivalentTo([platform.AppInstanceId, platform.OtherAppInstanceId]);
     }
 
+    [Fact]
+    public async Task An_ml_dsa_signed_envelope_is_accepted_where_the_platform_supports_it()
+    {
+        if (!System.Security.Cryptography.MLDsa.IsSupported)
+            return; // Needs OpenSSL 3.5 or a current Windows.
+
+        using var platform = new AiFakePlatform { SigningAlgorithm = "ML-DSA-65" };
+        var users = new AccountsInMemory();
+        await using var host = await ConnectorTestHost.StartAsync(configure: services =>
+        {
+            services.RemoveAll<IAiConnectorUserResolver>();
+            services.AddSingleton<IAiConnectorUserResolver>(users);
+            platform.Configure(services);
+        });
+
+        var ok = await host.Client.SendAsync(platform.Request(HttpMethod.Post, "/authz/scope", platform.Envelope(TestUsers.Reader.ToString()), "{}"));
+        var stranger = await host.Client.SendAsync(platform.Request(HttpMethod.Post, "/authz/scope",
+            platform.Envelope(TestUsers.Reader.ToString(), signedByStranger: true), "{}"));
+
+        ok.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        stranger.StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+    }
+
     /// <summary>The test accounts, with the reader's roles changeable (the "permission change in the app").</summary>
     private sealed class AccountsInMemory : IAiConnectorUserResolver
     {

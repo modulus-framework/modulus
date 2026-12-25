@@ -325,7 +325,6 @@ internal sealed class GenerateCrudCommand : Command<GenerateCrudCommand.Settings
             CalculateCapability = names.CalculateCapability,
             names.ResourceType,
             AdminRole = ApiPermissions.AdminRole,
-            TestInstance = AiWiring.TestInstance,
             // Extraction needs a record the test can create (the generated create request takes a name) and an instance without a company.
             CanExtract = checksPermission && !model.MultiTenant && AiWiring.TitleField(entitySource) == "Name",
         };

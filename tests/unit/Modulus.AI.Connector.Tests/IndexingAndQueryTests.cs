@@ -33,8 +33,9 @@ public sealed class IndexingAndQueryTests
             configure?.Invoke(services);
         });
 
-    private static Task<HttpResponseMessage> GetAsync(ConnectorTestHost host, string path, string? apiKey = ConnectorTestHost.ApiKey)
-        => host.Client.SendAsync(host.Request(HttpMethod.Get, path, envelope: null, apiKey: apiKey));
+    private static Task<HttpResponseMessage> GetAsync(
+        ConnectorTestHost host, string path, string? apiKey = ConnectorTestHost.ApiKey, string instance = ConnectorTestHost.Instance)
+        => host.Client.SendAsync(host.Request(HttpMethod.Get, path, host.ServiceEnvelope(instance), apiKey: apiKey));
 
     // --- /extract ---------------------------------------------------------------------------------------------------
 
@@ -47,9 +48,9 @@ public sealed class IndexingAndQueryTests
         var pages = 0;
         do
         {
-            var path = $"/extract?appInstanceId={ConnectorTestHost.CompanyInstance}&limit=1"
+            var path = $"/extract?limit=1"
                 + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor));
-            var response = await GetAsync(host, path);
+            var response = await GetAsync(host, path, instance: ConnectorTestHost.CompanyInstance);
             response.StatusCode.Should().Be(HttpStatusCode.OK);
             var page = await JsonOf(response);
             foreach (var record in page.GetProperty("resources").EnumerateArray())
@@ -75,10 +76,10 @@ public sealed class IndexingAndQueryTests
     {
         await using var host = await StartAsync();
 
-        var response = await GetAsync(host, "/extract?appInstanceId=nope");
+        var response = await GetAsync(host, "/extract", instance: "nope");
 
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        host.Audit.Events.Should().Contain(e => e.Action == "connector.indexer" && e.Outcome == SecurityAuditOutcomes.Denied);
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        host.Audit.Events.Should().Contain(e => e.Details != null && e.Action == "connector.authenticate" && e.Outcome == SecurityAuditOutcomes.Denied);
     }
 
     [Fact]
@@ -86,7 +87,7 @@ public sealed class IndexingAndQueryTests
     {
         await using var host = await StartAsync();
 
-        var response = await GetAsync(host, $"/extract?appInstanceId={ConnectorTestHost.Instance}", apiKey: "wrong");
+        var response = await GetAsync(host, "/extract", apiKey: "wrong");
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
@@ -97,20 +98,20 @@ public sealed class IndexingAndQueryTests
         await using var host = await StartAsync(configure: s =>
             s.PostConfigure<ModulusAiConnectorOptions>(o => o.Indexing.Roles = ["nobody"]));
 
-        var response = await GetAsync(host, $"/extract?appInstanceId={ConnectorTestHost.Instance}");
+        var response = await GetAsync(host, "/extract");
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await JsonOf(response)).GetProperty("code").GetString().Should().Be("DENIED");
     }
 
     [Theory]
-    [InlineData("&cursor=not-a-cursor")]
-    [InlineData("&limit=0")]
+    [InlineData("?cursor=not-a-cursor")]
+    [InlineData("?limit=0")]
     public async Task Extract_rejects_a_bad_cursor_or_limit(string query)
     {
         await using var host = await StartAsync();
 
-        var response = await GetAsync(host, $"/extract?appInstanceId={ConnectorTestHost.Instance}{query}");
+        var response = await GetAsync(host, $"/extract{query}");
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -120,7 +121,7 @@ public sealed class IndexingAndQueryTests
     {
         await using var host = await StartAsync();
 
-        var response = await GetAsync(host, $"/extract?appInstanceId={ConnectorTestHost.Instance}&resourceType=Nope.Thing");
+        var response = await GetAsync(host, "/extract?resourceType=Nope.Thing");
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -131,7 +132,7 @@ public sealed class IndexingAndQueryTests
         var log = new LookupLog();
         await using var host = await StartAsync(configure: services => services.AddSingleton(log));
 
-        var response = await GetAsync(host, $"/extract?appInstanceId={ConnectorTestHost.CompanyInstance}&limit=50");
+        var response = await GetAsync(host, "/extract?limit=50", instance: ConnectorTestHost.CompanyInstance);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await JsonOf(response)).GetProperty("resources").GetArrayLength().Should().Be(2);
@@ -158,7 +159,7 @@ public sealed class IndexingAndQueryTests
         var log = new LookupLog();
         await using var host = await StartAsync(feed, services => services.AddSingleton(log));
 
-        var page = await JsonOf(await GetAsync(host, $"/changes?appInstanceId={ConnectorTestHost.CompanyInstance}&limit=50"));
+        var page = await JsonOf(await GetAsync(host, "/changes?limit=50", instance: ConnectorTestHost.CompanyInstance));
 
         page.GetProperty("changes").EnumerateArray().Select(c => c.GetProperty("kind").GetString())
             .Should().Equal("Upsert", "Upsert", "Tombstone", "Tombstone");
@@ -183,7 +184,7 @@ public sealed class IndexingAndQueryTests
         ]);
         await using var host = await StartAsync(feed);
 
-        var response = await GetAsync(host, $"/changes?appInstanceId={ConnectorTestHost.CompanyInstance}&since=abc&limit=50");
+        var response = await GetAsync(host, "/changes?since=abc&limit=50", instance: ConnectorTestHost.CompanyInstance);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var page = await JsonOf(response);
@@ -209,7 +210,7 @@ public sealed class IndexingAndQueryTests
         var feed = new FakeChangeFeed();
         await using var host = await StartAsync(feed);
 
-        var response = await GetAsync(host, $"/changes?appInstanceId={ConnectorTestHost.Instance}");
+        var response = await GetAsync(host, "/changes");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         feed.LastRead!.Value.TenantId.Should().Be(Guid.Empty);
@@ -221,7 +222,7 @@ public sealed class IndexingAndQueryTests
     {
         await using var host = await StartAsync();
 
-        var response = await GetAsync(host, $"/changes?appInstanceId={ConnectorTestHost.Instance}&since=bad");
+        var response = await GetAsync(host, "/changes?since=bad");
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -231,7 +232,7 @@ public sealed class IndexingAndQueryTests
     {
         await using var host = await ConnectorTestHost.StartAsync();
 
-        var response = await GetAsync(host, $"/changes?appInstanceId={ConnectorTestHost.Instance}");
+        var response = await GetAsync(host, "/changes");
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -449,24 +450,40 @@ public sealed class IndexingAndQueryTests
     // --- change hints ----------------------------------------------------------------------------------------------
 
     [Fact]
-    public void Hints_are_signed_the_standard_webhooks_way()
+    public async Task Hints_are_signed_as_http_messages()
     {
         var key = RandomNumberGenerator.GetBytes(32);
+        const string body = """{"a":1}""";
 
-        var signature = AiChangeHintSigner.Sign(key, "hint_1", 1_700_000_000, """{"a":1}""");
+        using var request = AiChangeHintSigner.Request(
+            new Uri("https://Platform.test:8443/webhooks/app-changes"), key, "inst-1", 1_700_000_000, body);
 
-        var expected = Convert.ToBase64String(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes("""hint_1.1700000000.{"a":1}""")));
-        signature.Should().Be("v1," + expected);
+        var digest = $"sha-256=:{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(body)))}:";
+        const string parameters = "(\"@method\" \"@authority\" \"@path\" \"content-type\" \"content-digest\")"
+            + ";created=1700000000;keyid=\"inst-1\";alg=\"hmac-sha256\"";
+        var signatureBase = string.Join('\n',
+            "\"@method\": POST",
+            "\"@authority\": platform.test:8443",
+            "\"@path\": /webhooks/app-changes",
+            "\"content-type\": application/json",
+            $"\"content-digest\": {digest}",
+            $"\"@signature-params\": {parameters}");
+        var signature = Convert.ToBase64String(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(signatureBase)));
+
+        request.Headers.GetValues("Content-Digest").Should().Equal(digest);
+        request.Headers.GetValues("Signature-Input").Should().Equal("sig1=" + parameters);
+        request.Headers.GetValues("Signature").Should().Equal($"sig1=:{signature}:");
+        (await request.Content!.ReadAsStringAsync()).Should().Be(body);
     }
 
     [Theory]
     [InlineData(null, false)]
     [InlineData("whsec_", false)]
     [InlineData("whsec_not base64!", false)]
-    [InlineData("whsec_AAAAAAAA", false)] // 6 bytes: too short
-    [InlineData("whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", true)]
+    [InlineData("whsec_AAAAAAAAAAAAAAAAAAAAAA==", false)] // 16 bytes: too short
+    [InlineData("whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", true)]
     [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", true)]
-    public void Hint_secrets_must_be_base64_of_at_least_16_bytes(string? secret, bool valid)
+    public void Hint_secrets_must_be_base64_of_at_least_32_bytes(string? secret, bool valid)
         => AiChangeHintSigner.TryReadSecret(secret, out _).Should().Be(valid);
 
     [Fact]
@@ -477,12 +494,13 @@ public sealed class IndexingAndQueryTests
         await using var host = await StartAsync(feed);
         var service = host.Services.GetServices<IHostedService>().OfType<AiChangeHintService>().Single();
         var settings = host.Services.GetRequiredService<IOptions<ModulusAiConnectorOptions>>().Value;
+        settings.Platform.WebhookSecret = Convert.ToBase64String(new byte[32]);
 
-        await service.CheckAsync(settings, new byte[32], CancellationToken.None); // first sight: remembered, not hinted
+        await service.CheckAsync(settings, CancellationToken.None); // first sight: remembered, not hinted
         var before = host.Platform.Received.Count(r => r.Path == "/webhooks/app-changes");
-        await service.CheckAsync(settings, new byte[32], CancellationToken.None); // unchanged
+        await service.CheckAsync(settings, CancellationToken.None); // unchanged
         feed.Head = "h1";
-        await service.CheckAsync(settings, new byte[32], CancellationToken.None);
+        await service.CheckAsync(settings, CancellationToken.None);
 
         var hints = host.Platform.Received.Where(r => r.Path == "/webhooks/app-changes").ToList();
         (hints.Count - before).Should().Be(2, "both instances' heads moved");
@@ -500,14 +518,15 @@ public sealed class IndexingAndQueryTests
         await using var host = await StartAsync(feed);
         var service = host.Services.GetServices<IHostedService>().OfType<AiChangeHintService>().Single();
         var settings = host.Services.GetRequiredService<IOptions<ModulusAiConnectorOptions>>().Value;
-        await service.CheckAsync(settings, new byte[32], CancellationToken.None);
+        settings.Platform.WebhookSecret = Convert.ToBase64String(new byte[32]);
+        await service.CheckAsync(settings, CancellationToken.None);
         var before = host.Platform.Received.Count(r => r.Path == "/webhooks/app-changes");
 
         feed.Head = "h1";
         host.Platform.Enqueue(System.Net.HttpStatusCode.ServiceUnavailable, System.Net.HttpStatusCode.ServiceUnavailable);
-        await service.CheckAsync(settings, new byte[32], CancellationToken.None); // both hints refused
-        await service.CheckAsync(settings, new byte[32], CancellationToken.None); // head unchanged, still owed
-        await service.CheckAsync(settings, new byte[32], CancellationToken.None); // delivered: nothing more owed
+        await service.CheckAsync(settings, CancellationToken.None); // both hints refused
+        await service.CheckAsync(settings, CancellationToken.None); // head unchanged, still owed
+        await service.CheckAsync(settings, CancellationToken.None); // delivered: nothing more owed
 
         (host.Platform.Received.Count(r => r.Path == "/webhooks/app-changes") - before).Should().Be(4);
     }

@@ -25,12 +25,10 @@ internal static partial class AiWiring
     /// <summary>SHA-256 (hex) of <see cref="TestApiKey"/>, as <c>AiApiKeys.Hash</c> computes it.</summary>
     public const string TestApiKeyHash = "a54a73337cf9dc911f953741c58678e2c22fb26998e694410686c39cb4118b36";
 
-    /// <summary>A placeholder RSA public key (JWKS) for the tests' throwaway platform; no private key exists for it.</summary>
+    /// <summary>A placeholder ES256 public key (JWKS) for the tests' throwaway platform; its private key was discarded.</summary>
     public const string TestSigningKeys =
-        "{\"keys\":[{\"kty\":\"RSA\",\"kid\":\"test\",\"use\":\"sig\",\"alg\":\"RS256\",\"e\":\"AQAB\",\"n\":\"" +
-        "ugjuvRI2OCvP8nz13cjziHd_zX3Kel-SMqjptLbxLKI9xYFCQQ8Zsg3C49-uI8Bw4oV0wChubOBfdUHSnRhtWQqKMaGKAPOM5wVp350XZpH_34tNSZj2bHX70Zlm" +
-        "BpKkpxG2lgztiSC43aN1mP6dw4wqUilFVAgWpHru0VTQYmcajBpznbX9MX5dMtWBJNkckq5L4a3SmFaMOMLqUEtuG0z3BH4YAcuGieiNrKF08j4KL7wIJcnZsh9r" +
-        "jMIXB2NMBvCfw5zjaGBONT-uu8ZNVbLiZIHuqssz9tLyedh2JzBFJciz25Qpm0HkJKFbpxhAjO4vrsQrRtwzBkhcKyzQww\"}]}";
+        "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"kid\":\"test\",\"use\":\"sig\",\"alg\":\"ES256\"," +
+        "\"x\":\"I_TXiQln3f4r5crSJuNM5W3cVrAjt6YLUDcJ5IhE8s0\",\"y\":\"CzAcoa3K7tEtBHFDf2dhjnAfF8r70dWYcoOYfHflpT0\"}]}";
 
     /// <summary>The app instance the generated tests extract as.</summary>
     public const string TestInstance = "test-instance";

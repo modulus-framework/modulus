@@ -278,13 +278,14 @@ public sealed class ConnectorTestHost : IAsyncDisposable
     public const string Instance = "inst-1";
     public const string CompanyInstance = "inst-company";
 
-    private readonly RSA _rsa;
+    private readonly ECDsa _key;
+    private readonly ConcurrentDictionary<string, SecurityTokenDescriptor> _issued = new(StringComparer.Ordinal);
     private readonly WebApplication _app;
 
-    private ConnectorTestHost(WebApplication app, RSA rsa, FakePlatform platform)
+    private ConnectorTestHost(WebApplication app, ECDsa key, FakePlatform platform)
     {
         _app = app;
-        _rsa = rsa;
+        _key = key;
         Platform = platform;
         Client = app.GetTestClient();
     }
@@ -305,9 +306,9 @@ public sealed class ConnectorTestHost : IAsyncDisposable
         Action<IServiceCollection>? configure = null,
         Action<AiConnectorBuilder>? connector = null)
     {
-        var rsa = RSA.Create(2048);
-        var parameters = rsa.ExportParameters(false);
-        var jwks = $$"""{"keys":[{"kty":"RSA","use":"sig","alg":"RS256","kid":"k1","n":"{{Base64UrlEncoder.Encode(parameters.Modulus)}}","e":"{{Base64UrlEncoder.Encode(parameters.Exponent)}}"}]}""";
+        var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var point = key.ExportParameters(false).Q;
+        var jwks = $$"""{"keys":[{"kty":"EC","crv":"P-256","use":"sig","alg":"ES256","kid":"k1","x":"{{Base64UrlEncoder.Encode(point.X)}}","y":"{{Base64UrlEncoder.Encode(point.Y)}}"}]}""";
 
         var values = new Dictionary<string, string?>
         {
@@ -367,41 +368,84 @@ public sealed class ConnectorTestHost : IAsyncDisposable
         app.UseAuthorization();
         app.MapModulusAiConnector();
         await app.StartAsync();
-        return new ConnectorTestHost(app, rsa, platform);
+        return new ConnectorTestHost(app, key, platform);
     }
 
-    /// <summary>A signed envelope; <paramref name="tweak"/> changes the descriptor before signing.</summary>
-    public string Envelope(Guid? user = null, string instance = Instance, Action<SecurityTokenDescriptor>? tweak = null, RSA? key = null)
+    /// <summary>A signed user envelope; <paramref name="tweak"/> changes the descriptor before signing.</summary>
+    public string Envelope(Guid? user = null, string instance = Instance, Action<SecurityTokenDescriptor>? tweak = null, ECDsa? key = null)
+        => Issue("user", instance, d =>
+        {
+            d.Claims["sub"] = (user ?? TestUsers.Reader).ToString();
+            tweak?.Invoke(d);
+        }, key);
+
+    /// <summary>A signed envelope of one of the platform's own calls, which names no user.</summary>
+    public string ServiceEnvelope(string instance = Instance, Action<SecurityTokenDescriptor>? tweak = null)
+        => Issue("service", instance, tweak, null);
+
+    private string Issue(string use, string instance, Action<SecurityTokenDescriptor>? tweak, ECDsa? key)
     {
         var now = DateTime.UtcNow;
         var descriptor = new SecurityTokenDescriptor
         {
             Issuer = Issuer,
             Audience = instance,
+            TokenType = AiEnvelopeClaims.Type,
             IssuedAt = now,
             NotBefore = now,
             Expires = now.AddSeconds(60),
             Claims = new Dictionary<string, object>
             {
                 ["jti"] = Guid.NewGuid().ToString("N"),
-                ["sub"] = (user ?? TestUsers.Reader).ToString(),
+                [AiEnvelopeClaims.TokenUse] = use,
                 [AiEnvelopeClaims.TenantId] = PlatformTenant,
                 [AiEnvelopeClaims.AppInstanceId] = instance,
                 [AiEnvelopeClaims.CorrelationId] = "corr-1",
             },
-            SigningCredentials = new SigningCredentials(new RsaSecurityKey(key ?? _rsa) { KeyId = "k1" }, SecurityAlgorithms.RsaSha256),
+            SigningCredentials = new SigningCredentials(new ECDsaSecurityKey(key ?? _key) { KeyId = "k1" }, SecurityAlgorithms.EcdsaSha256),
         };
         tweak?.Invoke(descriptor);
-        return new JsonWebTokenHandler().CreateToken(descriptor);
+        var token = new JsonWebTokenHandler().CreateToken(descriptor);
+        _issued[token] = descriptor;
+        return token;
     }
 
+    // Signs an envelope this host issued again, bound to the request; claims a test set itself are left alone.
+    private string Bind(string envelope, HttpMethod method, string path, string body)
+    {
+        if (!_issued.TryGetValue(envelope, out var source))
+            return envelope;
+
+        var claims = new Dictionary<string, object>(source.Claims);
+        claims.TryAdd(AiEnvelopeClaims.HttpMethod, method.Method);
+        claims.TryAdd(AiEnvelopeClaims.Path, path);
+        claims.TryAdd(AiEnvelopeClaims.BodyHash, Base64UrlEncoder.Encode(SHA256.HashData(Encoding.UTF8.GetBytes(body))));
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = source.Issuer,
+            Audience = source.Audience,
+            TokenType = source.TokenType,
+            IssuedAt = source.IssuedAt,
+            NotBefore = source.NotBefore,
+            Expires = source.Expires,
+            SigningCredentials = source.SigningCredentials,
+            Claims = claims,
+        });
+    }
+
+    /// <summary>
+    /// A connector request. The platform's own paths get a service envelope when given none; an empty
+    /// <paramref name="envelope"/> sends none.
+    /// </summary>
     public HttpRequestMessage Request(HttpMethod method, string path, string? envelope, string? json = null, string? apiKey = ApiKey)
     {
         var request = new HttpRequestMessage(method, "/_ai/connector" + path);
         if (apiKey is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("ApiKey", apiKey);
-        if (envelope is not null)
-            request.Headers.Add("AiPlatform-Envelope", envelope);
+        if (envelope is null && path.Split('?')[0] is "/manifest" or "/health" or "/extract" or "/changes")
+            envelope = ServiceEnvelope();
+        if (!string.IsNullOrEmpty(envelope))
+            request.Headers.Add("AiPlatform-Envelope", Bind(envelope, method, path, json ?? string.Empty));
         if (json is not null)
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         return request;
@@ -414,7 +458,7 @@ public sealed class ConnectorTestHost : IAsyncDisposable
     {
         await _app.StopAsync();
         await _app.DisposeAsync();
-        _rsa.Dispose();
+        _key.Dispose();
     }
 }
 

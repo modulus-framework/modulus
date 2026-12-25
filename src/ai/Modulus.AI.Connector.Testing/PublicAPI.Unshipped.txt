@@ -1,1 +1,4 @@
 #nullable enable
+Modulus.AI.Connector.Testing.AiFakePlatform.ServiceEnvelope(string? appInstanceId = null, string? platformTenantId = null, System.Action<Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor!>? tweak = null) -> string!
+Modulus.AI.Connector.Testing.AiFakePlatform.SigningAlgorithm.get -> string!
+Modulus.AI.Connector.Testing.AiFakePlatform.SigningAlgorithm.init -> void

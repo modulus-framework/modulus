@@ -497,6 +497,11 @@ internal sealed partial class AiConnectorService(
             (result, code, outcome) = (Error(StatusCodes.Status404NotFound, ConnectorErrorCodes.NotFound, "No such record."),
                 ConnectorErrorCodes.NotFound, SecurityAuditOutcomes.Denied);
         }
+        catch (AiCursorExpiredException)
+        {
+            (result, code, outcome) = (Error(StatusCodes.Status410Gone, ConnectorErrorCodes.CursorExpired, "The cursor has expired; extract again."),
+                ConnectorErrorCodes.CursorExpired, SecurityAuditOutcomes.Denied);
+        }
         catch (Exception ex) when (ex is JsonException or ValidationException or ArgumentException or NotSupportedException or FormatException)
         {
             var message = ex switch
