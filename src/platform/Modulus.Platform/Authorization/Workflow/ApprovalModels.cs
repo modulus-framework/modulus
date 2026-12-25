@@ -148,6 +148,20 @@ public interface IApprovalChainStore
 /// <summary>Where approval requests are kept.</summary>
 public interface IApprovalRequestStore
 {
+    /// <summary>
+    /// Adds <paramref name="request"/> unless its document already has a pending one; false when it has. A store shared by
+    /// several replicas should override this so that the check and the insert are atomic.
+    /// </summary>
+    async Task<bool> TryAddAsync(ApprovalRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var existing = await ForDocumentAsync(request.DocumentType, request.DocumentId, ct);
+        if (existing.Any(r => r.Status == ApprovalStatus.Pending))
+            return false;
+        await AddAsync(request, ct);
+        return true;
+    }
+
     /// <summary>Stores a new request.</summary>
     Task AddAsync(ApprovalRequest request, CancellationToken ct = default);
 

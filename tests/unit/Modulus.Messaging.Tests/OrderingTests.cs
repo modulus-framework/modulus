@@ -36,6 +36,21 @@ public sealed class OrderingTests
     }
 
     [Fact]
+    public async Task FR_14_a_delayed_redelivery_keeps_its_place_in_the_partition()
+    {
+        await using var harness = await MessagingTestHarness.StartAsync(b => b
+            .AddConsumer<LaterEventConsumer, LaterEvent>("ordered-later", o => o.Ordered = true)
+            .UseInMemory(), services => services.AddSingleton<ConcurrentQueue<int>>());
+        var log = harness.Services.GetRequiredService<ConcurrentQueue<int>>();
+
+        await harness.Bus.Send(new Uri("queue:ordered-later"), new LaterEvent(0));
+        await harness.Bus.Send(new Uri("queue:ordered-later"), new LaterEvent(1));
+
+        (await MessagingTestHarness.WaitUntilAsync(() => log.Count == 3)).Should().BeTrue();
+        log.Should().Equal(0, 0, 1);
+    }
+
+    [Fact]
     public async Task FR_14_an_ordered_consumer_without_a_key_uses_its_endpoint_as_one_partition()
     {
         await using var harness = await MessagingTestHarness.StartAsync(b => b
@@ -92,6 +107,21 @@ public sealed class HeaderCaptureConsumer(ConcurrentQueue<IReadOnlyDictionary<st
     Task IConsumer<UrgentPlainEvent>.Consume(ConsumeContext<UrgentPlainEvent> context)
     {
         captured.Enqueue(context.Headers);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed record LaterEvent(int Sequence);
+
+// Asks for the first message again, once, after a delay.
+public sealed class LaterEventConsumer(ConcurrentQueue<int> log) : IConsumer<LaterEvent>
+{
+    public Task Consume(ConsumeContext<LaterEvent> context)
+    {
+        var first = !log.Contains(context.Message.Sequence);
+        log.Enqueue(context.Message.Sequence);
+        if (first && context.Message.Sequence == 0)
+            context.Redeliver(TimeSpan.FromMilliseconds(100));
         return Task.CompletedTask;
     }
 }

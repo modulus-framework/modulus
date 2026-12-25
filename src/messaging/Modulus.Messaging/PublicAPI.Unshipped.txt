@@ -175,3 +175,4 @@ Modulus.Messaging.MessagingBusBuilder.AcceptUnboundEncryptedTenant() -> Modulus.
 Modulus.Messaging.IParkedOutbox
 Modulus.Messaging.IParkedOutbox.ReplayParkedAsync(string! endpoint, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Modulus.Messaging.IConsumeUnitOfWork.Execute(System.Func<System.Threading.Tasks.Task!>! attempt, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Modulus.Messaging.IMessageTransport.RedeliveryKeepsPartitionOrder.get -> bool

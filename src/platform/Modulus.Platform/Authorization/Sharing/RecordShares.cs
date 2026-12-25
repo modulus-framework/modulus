@@ -18,21 +18,31 @@ public sealed class RecordShares(
     public string SharedAction => options.Value.SharedAction;
 
     /// <summary>
-    /// The record a share names: its type name and its <c>Id</c> as text. The decision path and the HTTP endpoints both use it, so a
+    /// The record a share names: its full type name and its <c>Id</c> as text. The decision path and the HTTP endpoints both use it, so a
     /// share is always checked against the record it was made for. False when the record has no <c>Id</c>.
     /// </summary>
     public static bool TryKeyOf(object resource, out string resourceType, out string resourceId)
     {
         ArgumentNullException.ThrowIfNull(resource);
-        resourceType = resource.GetType().Name;
+        resourceType = resource.GetType().FullName ?? resource.GetType().Name;
         var id = resource.GetType().GetProperty("Id")?.GetValue(resource);
         resourceId = id?.ToString() ?? string.Empty;
         return id is not null;
     }
 
     /// <summary>Every share of one record in the caller's company, live or not.</summary>
-    public Task<IReadOnlyList<RecordShare>> ForRecordAsync(string resourceType, string resourceId, CancellationToken ct = default)
-        => store.ForRecordAsync(tenant.TenantId, resourceType, resourceId, ct);
+    public async Task<IReadOnlyList<RecordShare>> ForRecordAsync(string resourceType, string resourceId, CancellationToken ct = default)
+    {
+        var shares = await store.ForRecordAsync(tenant.TenantId, resourceType, resourceId, ct).ConfigureAwait(false);
+
+        // Shares made before types were named in full carry the short name. Every share expires within MaxDuration, so
+        // none of those is left once that has passed after the upgrade.
+        var dot = resourceType.LastIndexOfAny(['.', '+']);
+        if (dot < 0)
+            return shares;
+        var older = await store.ForRecordAsync(tenant.TenantId, resourceType[(dot + 1)..], resourceId, ct).ConfigureAwait(false);
+        return older.Count == 0 ? shares : [.. shares, .. older];
+    }
 
     public async Task<RecordShare> CreateAsync(
         string resourceType, string resourceId, Guid granteeUserId, Guid sharedByUserId, TimeSpan duration, CancellationToken ct = default)
@@ -56,7 +66,7 @@ public sealed class RecordShares(
     public async Task<bool> IsSharedWithAsync(string resourceType, string resourceId, Guid granteeUserId, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        var shares = await store.ForRecordAsync(tenant.TenantId, resourceType, resourceId, ct).ConfigureAwait(false);
+        var shares = await ForRecordAsync(resourceType, resourceId, ct).ConfigureAwait(false);
         return shares.Any(s => s.GranteeUserId == granteeUserId && s.IsActiveAt(now));
     }
 

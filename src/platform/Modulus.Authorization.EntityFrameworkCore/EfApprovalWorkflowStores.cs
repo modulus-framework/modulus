@@ -81,6 +81,37 @@ public sealed class EfApprovalRequestStore(IDbContextFactory<AuthorizationStoreD
     }
 
     /// <inheritdoc />
+    public async Task<bool> TryAddAsync(ApprovalRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+            // There is no row for a document that was never submitted, so the chains of its type are locked instead: every
+            // submit of that type takes the same rows, whichever chain its amount picks.
+            var type = request.DocumentType.ToUpperInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // Translated to SQL UPPER.
+            await db.ApprovalChains.Where(c => c.DocumentType.ToUpper() == type)
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.DocumentType, c => c.DocumentType), ct);
+#pragma warning restore CA1304, CA1311, CA1862
+
+            if (await db.ApprovalRequests.AnyAsync(
+                    r => r.DocumentType == request.DocumentType && r.DocumentId == request.DocumentId && r.Status == (int)ApprovalStatus.Pending, ct))
+                return false;
+
+            var row = new ApprovalRequestRow { Id = request.Id, TenantId = request.TenantId ?? default };
+            Fill(row, request);
+            db.ApprovalRequests.Add(row);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return true;
+        });
+    }
+
+    /// <inheritdoc />
     public async Task<ApprovalRequest?> GetAsync(Guid id, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);

@@ -114,6 +114,7 @@ public sealed class ScimTests : IAsyncLifetime
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentTenant, HeaderTenant>();
         builder.Services.AddSingleton<ITenantMemberProvisioner>(_seats);
+        builder.Services.AddSingleton<IDirectAuthorityProbe>(_probe);
         builder.Services.AddDbContext<ModulusIdentityDbContext>(o => o.UseSqlite(_connection));
         builder.Services.AddModulusIdentity<ModulusIdentityDbContext, ModulusUser, ModulusRole>(configuration);
         builder.Services.AddModulusScim<ModulusUser>(configuration);
@@ -551,6 +552,29 @@ public sealed class ScimTests : IAsyncLifetime
         (await Json(await client.GetAsync($"/scim/v2/Users/{id}"))).GetProperty("emails")[0].GetProperty("value").GetString()
             .Should().Be("boss@acme.test");
     }
+
+    [Fact]
+    public async Task The_address_of_an_account_with_authority_of_its_own_cannot_be_changed()
+    {
+        _probe.Holders.Clear();
+        using var client = Client(s_company);
+        var id = await CreateAsync(client, "direct@acme.test");
+        _probe.Holders.Add(Guid.Parse(id));
+
+        var response = await client.PutAsync($"/scim/v2/Users/{id}",
+            Body(new { userName = "direct@acme.test", emails = new[] { new { value = "thief@evil.test", primary = true } }, active = true }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    private sealed class FakeProbe : IDirectAuthorityProbe
+    {
+        public HashSet<Guid> Holders { get; } = [];
+
+        public Task<bool> HasDirectAuthorityAsync(Guid userId, CancellationToken ct = default) => Task.FromResult(Holders.Contains(userId));
+    }
+
+    private readonly FakeProbe _probe = new();
 
     [Fact]
     public async Task Delete_removes_the_account_when_configured()

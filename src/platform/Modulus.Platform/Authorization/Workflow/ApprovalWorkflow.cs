@@ -76,8 +76,7 @@ internal sealed class ApprovalWorkflow(
     ILogger<ApprovalWorkflow> logger,
     TimeProvider? clock = null,
     ISecurityAuditLog? audit = null,
-    IStepUpGate? stepUp = null,
-    IDistributedLock? distributedLock = null) : IApprovalWorkflow
+    IStepUpGate? stepUp = null) : IApprovalWorkflow
 {
     // Striped, so it holds no entry per document.
     private static readonly SemaphoreSlim[] s_submitGates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
@@ -108,27 +107,17 @@ internal sealed class ApprovalWorkflow(
         return request;
     }
 
-    // One pending request per document: the check and the insert must not interleave. One process is covered by the gate,
-    // several replicas by the distributed lock when one is registered.
+    // One pending request per document. The store makes the check and the insert atomic across replicas; the gate does it
+    // for a store that cannot.
     private async Task AddUnlessPendingAsync(ApprovalRequest request, CancellationToken ct)
     {
-        var key = $"modulus:approval:{request.TenantId:N}:{request.DocumentType}:{request.DocumentId}";
+        var key = $"{request.TenantId:N}:{request.DocumentType}:{request.DocumentId}";
         var gate = s_submitGates[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(key) % (uint)s_submitGates.Length];
         await gate.WaitAsync(ct);
         try
         {
-            IAsyncDisposable? lease = null;
-            if (distributedLock is not null)
-            {
-                lease = await distributedLock.TryAcquireAsync(key, TimeSpan.FromSeconds(30), ct)
-                    ?? throw new ConflictException("This document is being submitted right now. Try again.");
-            }
-
-            await using var held = lease;
-            var existing = await requests.ForDocumentAsync(request.DocumentType, request.DocumentId, ct);
-            if (existing.Any(r => r.Status == ApprovalStatus.Pending))
+            if (!await requests.TryAddAsync(request, ct))
                 throw new ConflictException("This document already has a request waiting for approval.");
-            await requests.AddAsync(request, ct);
         }
         finally
         {

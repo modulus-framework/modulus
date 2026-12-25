@@ -5,3 +5,4 @@ Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningExtensions
 static Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningExtensions.TopUpCompanyGrantsAsync(this System.IServiceProvider! services, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningOptions.TopUpInterval.get -> System.TimeSpan?
 Modulus.Authorization.EntityFrameworkCore.CompanyProvisioningOptions.TopUpInterval.set -> void
+Modulus.Authorization.EntityFrameworkCore.EfApprovalRequestStore.TryAddAsync(Modulus.Authorization.Workflow.ApprovalRequest! request, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!

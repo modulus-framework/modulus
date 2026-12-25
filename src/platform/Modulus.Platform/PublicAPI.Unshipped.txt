@@ -73,3 +73,4 @@ Modulus.MultiTenancy.HostTenantContextMetadata
 static Modulus.MultiTenancy.HostTenantContextEndpointExtensions.RequireHostTenantContext<TBuilder>(this TBuilder builder) -> TBuilder
 static Modulus.MultiTenancy.HostTenantContextMetadata.Instance.get -> Modulus.MultiTenancy.HostTenantContextMetadata!
 Modulus.Authorization.Organization.CurrentDataScope.CurrentDataScope(Modulus.Core.Abstractions.ICurrentUser! currentUser, Modulus.Authorization.Organization.IOrgScopeResolver! resolver, Modulus.Core.Abstractions.IStepUpGate? stepUp) -> void
+Modulus.Authorization.Workflow.IApprovalRequestStore.TryAddAsync(Modulus.Authorization.Workflow.ApprovalRequest! request, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!

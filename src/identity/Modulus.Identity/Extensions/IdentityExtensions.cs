@@ -102,6 +102,7 @@ public static class IdentityExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SessionOptions>, SessionOptionsValidator>());
         if (configuration.GetValue<bool>("Identity:Sessions:Enabled"))
         {
+            services.TryAddSingleton(SessionUserLock.For<TUser>());
             services.TryAddScoped<ISessionRegistry, SessionRegistry<TContext>>();
 
             // Back-channel logout: a queue the registry writes to when a session ends, and a service that delivers it.

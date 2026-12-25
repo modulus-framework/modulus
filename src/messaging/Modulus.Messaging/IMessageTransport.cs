@@ -24,6 +24,12 @@ public interface IMessageTransport
     /// <summary>Delivers the envelope again after <paramref name="delay"/>.</summary>
     Task Redeliver(MessageEnvelope envelope, TimeSpan delay, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Whether <see cref="Redeliver"/> keeps the message ahead of later ones of its partition. When it does not, the bus
+    /// holds an ordered message in the consumer for delays up to five minutes.
+    /// </summary>
+    bool RedeliveryKeepsPartitionOrder => false;
+
     Task MoveToError(MessageEnvelope envelope, Exception exception, CancellationToken cancellationToken);
 
     Task MoveToSkipped(MessageEnvelope envelope, CancellationToken cancellationToken);

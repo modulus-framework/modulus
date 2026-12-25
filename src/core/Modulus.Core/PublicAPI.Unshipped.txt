@@ -53,3 +53,5 @@ static Modulus.Core.Decoration.ServiceDecorationExtensions.Decorate<TService, TD
 static Modulus.Core.Decoration.ServiceDecorationExtensions.Decorate<TService>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<TService!, System.IServiceProvider!, TService!>! decorator) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Modulus.Core.Decoration.ServiceDecorationExtensions.TryDecorate<TService, TDecorator>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
 Modulus.Core.Abstractions.ICurrentUser.AgentRole.get -> string?
+Modulus.Core.Abstractions.IDirectAuthorityProbe
+Modulus.Core.Abstractions.IDirectAuthorityProbe.HasDirectAuthorityAsync(System.Guid userId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!

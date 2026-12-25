@@ -511,7 +511,44 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
         DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var expiresAt) &&
         now >= expiresAt;
 
+    /// <summary>
+    /// The longest delayed redelivery the bus waits out itself to keep an ordered consumer's partition in order. It stays
+    /// well under RabbitMQ's consumer timeout of 30 minutes. A longer delay goes to the transport and loses the order.
+    /// </summary>
+    public static readonly TimeSpan MaxHeldRedelivery = TimeSpan.FromMinutes(5);
+
     private async Task Receive(MessageEnvelope wire, CancellationToken cancellationToken)
+    {
+        var next = wire;
+        while (next is not null)
+        {
+            next = await Deliver(next, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // True when the delay was waited out here, so the caller runs the message again; false hands it to the transport.
+    private async Task<bool> Hold(MessageEnvelope wire, ConsumerOptions options, TimeSpan delay, CancellationToken cancellationToken)
+    {
+        if (options.Ordered != true || _transport.RedeliveryKeepsPartitionOrder)
+        {
+            return false;
+        }
+
+        if (delay > MaxHeldRedelivery)
+        {
+            _logger.LogWarning(
+                "Message {MessageId} on {Endpoint} is redelivered in {Delay}, longer than the bus holds: later messages of its partition will run first",
+                wire.MessageId, wire.Endpoint, delay);
+            return false;
+        }
+
+        // Stopping during the wait cancels it, and the transport puts the message back where it was.
+        await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Handles one delivery. Returns the envelope to run again at once, or null when it is settled.</summary>
+    private async Task<MessageEnvelope?> Deliver(MessageEnvelope wire, CancellationToken cancellationToken)
     {
         // Every line this delivery logs carries its trace, message, endpoint and company (D9, FR-24).
         using var logScope = _logger.BeginScope(LogScope(wire));
@@ -523,14 +560,14 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
         if (envelope is null)
         {
             await ParkUnopenableAsync(wire, openFailure!, cancellationToken).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         if (wire.Message is not EncryptedPayload && RequiresEncryption(wire.Message, options: null))
         {
             // A type marked [EncryptedMessage] is never accepted in the clear: whoever can write to the broker could forge it.
             await ParkUnopenableAsync(wire, new MessageParkException("unencrypted", $"Message {wire.MessageId} must be encrypted and is not."), cancellationToken).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         var registration = FindConsumer(envelope);
@@ -541,7 +578,7 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
             _logger.LogWarning("Parked message {MessageId} on {Endpoint} in _skipped: no consumer handles it", wire.MessageId, wire.Endpoint);
             await _transport.MoveToSkipped(wire, cancellationToken).ConfigureAwait(false);
             await ReplyFaultAsync(wire, "unhandled", "No consumer on this endpoint handles the message.", cancellationToken).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         if (registration.Options.RequireTenant == true && TenantOf(envelope) is null)
@@ -555,7 +592,7 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
             _logger.LogWarning("Parked message {MessageId} on {Endpoint} in _skipped: it has no tenant and the consumer requires one", wire.MessageId, wire.Endpoint);
             await _transport.MoveToSkipped(wire with { Headers = headers }, cancellationToken).ConfigureAwait(false);
             await ReplyFaultAsync(wire, "no-tenant", "The message has no tenant and the consumer requires one.", cancellationToken).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         if (IsExpired(envelope, _time.GetUtcNow()))
@@ -569,7 +606,7 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
             _logger.LogWarning("Parked message {MessageId} on {Endpoint} in _skipped: it expired before delivery", wire.MessageId, wire.Endpoint);
             await _transport.MoveToSkipped(wire with { Headers = headers }, cancellationToken).ConfigureAwait(false);
             await ReplyFaultAsync(wire, "expired", "The message expired before it was delivered.", cancellationToken).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         var options = registration.Options;
@@ -586,7 +623,7 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
                 new MessageParkException("delivery-limit", $"Message {wire.MessageId} was delivered {deliveries} times; the limit is {limit}."),
                 attempts: 0,
                 cancellationToken).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         var control = _endpoints.GetOrAdd(wire.Endpoint, _ => new EndpointControl(options));
@@ -602,7 +639,7 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
             {
                 await batch.AddAsync(envelope, TenantOf(envelope) ?? string.Empty, cancellationToken).ConfigureAwait(false);
                 control.Record(succeeded: true);
-                return;
+                return null;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -622,7 +659,7 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
                 {
                     await Invoke(registration, envelope, cancellationToken).ConfigureAwait(false);
                     control.Record(succeeded: true);
-                    return;
+                    return null;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -658,8 +695,13 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
             _logger.LogInformation(
                 "Redelivering message {MessageId} on {Endpoint} in {Delay} at the consumer's request",
                 wire.MessageId, wire.Endpoint, request.Delay);
+            if (await Hold(wire, options, request.Delay, cancellationToken).ConfigureAwait(false))
+            {
+                return wire;
+            }
+
             await _transport.Redeliver(wire, request.Delay, cancellationToken).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         if (_observers.Count > 0) await NotifyAsync(o => o.OnConsumeFaulted(envelope, failure)).ConfigureAwait(false);
@@ -676,12 +718,18 @@ internal sealed class MessagingBus : IBus, IMessageScheduler, IHostedService, IM
             _logger.LogWarning(
                 "Redelivering message {MessageId} on {Endpoint} in {Delay} (redelivery {Redelivery} of {MaxRedeliveries}) after {Attempts} attempt(s)",
                 wire.MessageId, wire.Endpoint, redelivery.Delays[redeliveries], redeliveries + 1, redelivery.Delays.Count, attempts);
+            if (await Hold(wire, options, redelivery.Delays[redeliveries], cancellationToken).ConfigureAwait(false))
+            {
+                return next;
+            }
+
             await _transport.Redeliver(next, redelivery.Delays[redeliveries], cancellationToken).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         LogIfPaused(control.Record(succeeded: false), wire.Endpoint);
         await ParkAsync(registration, wire, envelope, failure, attempts, cancellationToken).ConfigureAwait(false);
+        return null;
     }
 
     /// <summary>

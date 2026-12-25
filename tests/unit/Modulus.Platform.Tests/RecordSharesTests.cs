@@ -52,6 +52,39 @@ public sealed class RecordSharesTests
     }
 
     [Fact]
+    public async Task Records_of_two_types_with_one_short_name_do_not_share_but_an_older_share_still_counts()
+    {
+        var h = new Harness();
+        RecordShares.TryKeyOf(new Sales.Order(), out var sales, out var id).Should().BeTrue();
+        RecordShares.TryKeyOf(new Purchasing.Order(), out var purchasing, out _).Should().BeTrue();
+
+        await h.Shares.CreateAsync(sales, id, s_grantee, s_sharer, TimeSpan.FromHours(1));
+
+        (await h.Shares.IsSharedWithAsync(sales, id, s_grantee)).Should().BeTrue();
+        (await h.Shares.IsSharedWithAsync(purchasing, id, s_grantee)).Should().BeFalse();
+
+        // Made before types were named in full.
+        await h.Shares.CreateAsync("Order", "old", s_grantee, s_sharer, TimeSpan.FromHours(1));
+        (await h.Shares.IsSharedWithAsync(sales, "old", s_grantee)).Should().BeTrue();
+    }
+
+    private static class Sales
+    {
+        public sealed class Order
+        {
+            public int Id => 7;
+        }
+    }
+
+    private static class Purchasing
+    {
+        public sealed class Order
+        {
+            public int Id => 7;
+        }
+    }
+
+    [Fact]
     public async Task A_share_grants_nothing_to_anyone_else()
     {
         var h = new Harness();

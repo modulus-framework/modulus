@@ -245,6 +245,9 @@ public sealed class PostgreSqlTransport : IMessageTransport, IScheduledMessageTr
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>True: a delayed message stays in its row, ahead of the later ones of its partition.</summary>
+    public bool RedeliveryKeepsPartitionOrder => true;
+
     public Task Redeliver(MessageEnvelope envelope, TimeSpan delay, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(envelope);

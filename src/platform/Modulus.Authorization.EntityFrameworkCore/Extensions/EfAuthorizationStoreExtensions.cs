@@ -188,6 +188,7 @@ public static class EfAuthorizationStoreExtensions
         services.RemoveAll<ISodPolicy>();
         services.AddScoped<ISodPolicy, EfSodPolicy>();
         // Record shares (A8-1): durable, so a share outlives a restart.
+        services.TryAddSingleton<Modulus.Core.Abstractions.IDirectAuthorityProbe, EfDirectAuthorityProbe>();
         services.TryAddSingleton<EfRecordShareStore>();
         services.RemoveAll<Modulus.Authorization.Sharing.IRecordShareStore>();
         services.AddSingleton<Modulus.Authorization.Sharing.IRecordShareStore>(sp => sp.GetRequiredService<EfRecordShareStore>());

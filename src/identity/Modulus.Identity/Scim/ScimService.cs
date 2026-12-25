@@ -271,9 +271,9 @@ internal sealed class ScimService<TUser, TRole>(
         // A new address receives the next password reset, so changing it takes the account over. A provisioning client may
         // do that only to accounts whose roles it is trusted with.
         if (!create && !string.Equals(previousEmail, user.Email, StringComparison.OrdinalIgnoreCase)
-            && (await users.GetRolesAsync(user)).Any(role => !IsManaged(role)))
+            && ((await users.GetRolesAsync(user)).Any(role => !IsManaged(role)) || await HasDirectAuthorityAsync(user.Id, ct)))
             throw new ScimException(403, "mutability",
-                "This account holds a role outside Identity:Scim:ManagedRoles, so its e-mail address cannot be changed through SCIM.");
+                "This account holds a role outside Identity:Scim:ManagedRoles, or authority of its own, so its e-mail address cannot be changed through SCIM.");
 
         var externalId = string.IsNullOrWhiteSpace(model.ExternalId) ? null : model.ExternalId.Trim();
         if (externalId is not null
@@ -281,6 +281,9 @@ internal sealed class ScimService<TUser, TRole>(
             throw new ScimException(409, "uniqueness", "Another account already has this externalId.");
         user.ExternalId = externalId;
     }
+
+    private async Task<bool> HasDirectAuthorityAsync(Guid userId, CancellationToken ct)
+        => services.GetService<IDirectAuthorityProbe>() is { } probe && await probe.HasDirectAuthorityAsync(userId, ct);
 
     private async Task<TUser?> FindUserAsync(string id)
     {

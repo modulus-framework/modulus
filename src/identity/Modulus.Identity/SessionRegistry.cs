@@ -42,7 +42,7 @@ internal sealed class SessionRegistry<TContext>(
     TimeProvider? clock = null,
     ISecurityAuditLog? audit = null,
     IBackChannelLogoutQueue? logoutQueue = null,
-    IDistributedLock? distributedLock = null) : ISessionRegistry
+    SessionUserLock? userLock = null) : ISessionRegistry
     where TContext : DbContext
 {
     private const string MaxLifetimeReason = "max-lifetime";
@@ -59,21 +59,20 @@ internal sealed class SessionRegistry<TContext>(
         if (SessionPolicy.Limit(Settings, start.Roles) <= 0)
             return await StartCoreAsync(start, ct);
 
-        // Counting and adding must not interleave, or sign-ins made at the same moment all pass the limit. One process is
-        // covered by the gate, several replicas by the distributed lock when one is registered.
+        // Counting and adding must not interleave, or sign-ins made at the same moment all pass the limit. Locking the
+        // user's row serializes them across replicas; the gate keeps one process from queueing on the database.
         using var gate = await SessionStartGate.EnterAsync(start.UserId, ct);
-        if (distributedLock is null)
-            return await StartCoreAsync(start, ct);
-
-        for (var attempt = 0; attempt < 50; attempt++)
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            await using var lease = await distributedLock.TryAcquireAsync($"modulus:sessions:{start.UserId:N}", TimeSpan.FromSeconds(30), ct);
-            if (lease is not null)
-                return await StartCoreAsync(start, ct);
-            await Task.Delay(100, ct);
-        }
-
-        return new SessionStartResult(null, "Another sign-in for this account is in progress. Try again.");
+            var ambient = db.Database.CurrentTransaction is not null;
+            await using var transaction = ambient ? null : await db.Database.BeginTransactionAsync(ct);
+            await (userLock ?? SessionUserLock.For<ModulusUser>()).AcquireAsync(db, start.UserId, ct);
+            var result = await StartCoreAsync(start, ct);
+            if (transaction is not null)
+                await transaction.CommitAsync(ct);
+            return result;
+        });
     }
 
     private async Task<SessionStartResult> StartCoreAsync(SessionStart start, CancellationToken ct)
@@ -253,6 +252,18 @@ internal sealed class SessionRegistry<TContext>(
             TenantId = tenantId,
             Target = (userId is { } id ? $"user:{id}" : "session") + (detail is null ? "" : $" ({detail})"),
         });
+}
+
+/// <summary>Holds a database lock on one user's row until the current transaction ends.</summary>
+internal sealed class SessionUserLock(Func<DbContext, Guid, CancellationToken, Task> acquire)
+{
+    public Task AcquireAsync(DbContext db, Guid userId, CancellationToken ct) => acquire(db, userId, ct);
+
+    // An update that changes nothing still locks the row. Filters are skipped: a hidden row would mean no lock.
+    public static SessionUserLock For<TUser>()
+        where TUser : ModulusUser
+        => new((db, userId, ct) => db.Set<TUser>().IgnoreQueryFilters().Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.SecurityStamp, x => x.SecurityStamp), ct));
 }
 
 /// <summary>Serializes the sign-ins of one user in this process (striped, so it holds no entry per user).</summary>
