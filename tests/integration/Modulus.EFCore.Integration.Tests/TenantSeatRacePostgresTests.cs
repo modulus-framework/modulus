@@ -13,6 +13,7 @@ namespace Modulus.EFCore.Integration.Tests;
 /// Exactly one add may win the seat; the check and the insert must not interleave between nodes.
 /// </summary>
 [Collection("PostgreSQL Integration Tests")]
+[Trait("Category", "Integration")]
 public sealed class TenantSeatRacePostgresTests(PostgreSqlFixture fixture)
 {
     private ServiceProvider Node()

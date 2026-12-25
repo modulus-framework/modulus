@@ -59,6 +59,7 @@ internal sealed class SupersetReceiver : IAsyncDisposable
     public async ValueTask DisposeAsync() => await _app.DisposeAsync();
 }
 
+[Trait("Category", "Unit")]
 public sealed class SupersetGuestTokenTests
 {
     private static readonly Guid Tenant = Guid.Parse("7a1b2c3d-4e5f-4061-8a2b-3c4d5e6f7a8b");

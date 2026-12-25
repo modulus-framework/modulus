@@ -3,6 +3,7 @@ namespace Modulus.Analytics.Debezium.Tests;
 using FluentAssertions;
 using Xunit;
 
+[Trait("Category", "Unit")]
 public sealed class DebeziumIngestorTests
 {
     private sealed class CapturingQueue : IAnalyticsQueue

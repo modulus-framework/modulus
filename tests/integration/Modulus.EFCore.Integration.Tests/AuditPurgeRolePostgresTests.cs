@@ -12,6 +12,7 @@ namespace Modulus.EFCore.Integration.Tests;
 
 /// <summary>The append-only audit table on PostgreSQL with the purge role (A11-1): the application role cannot delete, and the purge role deletes only through a checkpoint.</summary>
 [Collection("PostgreSQL Integration Tests")]
+[Trait("Category", "Integration")]
 public sealed class AuditPurgeRolePostgresTests(PostgreSqlFixture fixture) : IAsyncLifetime
 {
     private static readonly Guid s_chain = Guid.Parse("c1000000-0000-0000-0000-000000000001");

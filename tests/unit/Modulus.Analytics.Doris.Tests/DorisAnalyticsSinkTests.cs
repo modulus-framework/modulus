@@ -68,6 +68,7 @@ internal sealed class DorisReceiver : IAsyncDisposable
     public async ValueTask DisposeAsync() => await _app.DisposeAsync();
 }
 
+[Trait("Category", "Unit")]
 public sealed class DorisAnalyticsSinkTests
 {
     private static readonly Guid Tenant = Guid.Parse("8b9c0d1e-2f3a-4b5c-8d6e-7f8a9b0c1d2e");

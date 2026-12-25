@@ -4,6 +4,7 @@ using System.Text.Json;
 using FluentAssertions;
 using Xunit;
 
+[Trait("Category", "Unit")]
 public sealed class DebeziumChangeReaderTests
 {
     private static readonly Guid Tenant = Guid.Parse("5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b");

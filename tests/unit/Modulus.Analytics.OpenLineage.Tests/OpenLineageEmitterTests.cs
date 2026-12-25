@@ -49,6 +49,7 @@ internal sealed class LineageReceiver : IAsyncDisposable
     public async ValueTask DisposeAsync() => await _app.DisposeAsync();
 }
 
+[Trait("Category", "Unit")]
 public sealed class OpenLineageEmitterTests
 {
     private static readonly Guid RunId = Guid.Parse("5b0c7f2e-1d3a-4c8b-9e6f-7a2d4b1c0e9f");

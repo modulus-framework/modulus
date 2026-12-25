@@ -4,6 +4,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
+[Trait("Category", "Integration")]
 public sealed class ModuleDbContextTests : EFCoreIntegrationTestBase, IClassFixture<PostgreSqlFixture>
 {
     public ModuleDbContextTests(PostgreSqlFixture fixture) : base(fixture) { }
