@@ -94,6 +94,8 @@ internal sealed class DorisAnalyticsSink : IAnalyticsSink, IDisposable
             request.Headers.Add("strip_outer_array", "true");
             request.Headers.Add("label", label);
             request.Headers.Authorization = Authorization(settings);
+            // Doris refuses a load without it: "There is no 100-continue header".
+            request.Headers.ExpectContinue = true;
 
             var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect
@@ -132,7 +134,8 @@ internal sealed class DorisAnalyticsSink : IAnalyticsSink, IDisposable
         {
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
-            return (Text(root, "Status"), Text(root, "Message"), Text(root, "ExistingJobStatus"));
+            // A refusal by the frontend (no table is chosen yet) carries its reason in "msg".
+            return (Text(root, "Status"), Text(root, "Message") ?? Text(root, "msg"), Text(root, "ExistingJobStatus"));
         }
         catch (JsonException)
         {

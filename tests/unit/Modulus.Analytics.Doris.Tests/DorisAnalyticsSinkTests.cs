@@ -39,8 +39,16 @@ internal sealed class DorisReceiver : IAsyncDisposable
         var receiver = new DorisReceiver(app);
 
         // The frontend does not load: it redirects the PUT to a backend, as Doris does.
-        app.MapMethods("/api/{db}/{table}/_stream_load", ["PUT"], (HttpContext context, string db, string table) =>
+        app.MapMethods("/api/{db}/{table}/_stream_load", ["PUT"], async (HttpContext context, string db, string table) =>
         {
+            // Doris refuses a load with no Expect header (LoadAction: "There is no 100-continue header").
+            if (string.IsNullOrEmpty(context.Request.Headers.Expect))
+            {
+                context.Response.ContentType = "application/json";
+                await context.Response.WriteAsync("{\"msg\":\"There is no 100-continue header\"}");
+                return;
+            }
+
             context.Response.StatusCode = StatusCodes.Status307TemporaryRedirect;
             context.Response.Headers.Location = $"/be/api/{db}/{table}/_stream_load";
         });
@@ -175,6 +183,18 @@ public sealed class DorisAnalyticsSinkTests
         var error = await write.Should().ThrowAsync<AnalyticsSinkException>();
         error.Which.IsTransient.Should().BeFalse();
         error.Which.Message.Should().Contain("no partition for the row");
+    }
+
+    [Fact]
+    public async Task A_refusal_that_gives_its_reason_in_msg_keeps_the_reason()
+    {
+        await using var doris = await DorisReceiver.StartAsync();
+        doris.BackendBody = "{\"msg\":\"Access denied for the loader\",\"code\":401}";
+        await using var provider = Build(doris.BaseUrl);
+
+        var write = () => provider.GetRequiredService<IAnalyticsSink>().WriteAsync(Orders, [Record(1)], CancellationToken.None);
+
+        (await write.Should().ThrowAsync<AnalyticsSinkException>()).Which.Message.Should().Contain("Access denied for the loader");
     }
 
     [Fact]

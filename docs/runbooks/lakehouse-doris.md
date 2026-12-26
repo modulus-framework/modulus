@@ -77,5 +77,6 @@ database only. The FE address must be the frontend's HTTP port, not the MySQL po
 
 The sink is unit-tested against a fake Doris frontend and backend over HTTP: the redirect is followed with the body and the credentials, the label is
 stable for a resent batch, a `Label Already Exists` answer is accepted, a refused load is permanent with its reason, a server error is transient, and the
-row format matches the DDL in section 2. A live Doris cluster was not run in this environment (the image is several gigabytes), so run the DDL and one
+row format matches the DDL in section 2. The DDL, a load, a resent batch, a newer and an older revision and a missing table were also run against a single-node
+Doris 4.1.5 (2026-12-26). Your cluster differs (replicas, several backends, TLS), so run the DDL and one
 delivery against your cluster before you rely on it.

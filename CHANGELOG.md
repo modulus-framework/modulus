@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-26
+
+**Contains a breaking change:** the AI connector (below). If you use it, read its upgrade note before updating.
+
 ### Changed
 
 - **AI connector (breaking):** follows the AI Platform's wire contract v1.
@@ -20,20 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **AI connector:** `AiAppInstanceOptions.SigningAlgorithm` and `WebhookSecret`, `AiFakePlatform.ServiceEnvelope`, and `410 CURSOR_EXPIRED` for a change cursor the journal purge may have overtaken. Cursors issued before this version expire too, so the platform extracts once more.
-
-### Fixed
-
-- **AI connector (security):** an envelope naming an unknown key id was still tried against every published key.
-
-## [3.6.0] - 2026-12-24
-
-### Added
-
 - **CLI:** one output style for every command (result line, `create` / `update` / `skip` file list, next steps), a summary of the chosen options after `modulus app`, the aliases `modulus new` and `modulus ls`, and the version and help flags listed in `modulus help`.
 - **Modulus.Messaging outbox:** parked rows can be replayed (`IParkedOutbox`, and `POST /messaging/errors/outbox/{endpoint}/replay` in Messaging.Management), and `messaging.outbox.parked.messages` counts them, with a Prometheus alert rule.
 
 ### Fixed
 
+- **AI connector (security):** an envelope naming an unknown key id was still tried against every published key.
+- **Analytics Doris sink:** no batch could be loaded into a real Doris, which refuses a Stream Load without an `Expect: 100-continue` header. Batches ended in the dead letters; replay them after upgrading (`POST /analytics/dead-letters/replay`).
 - **Security (delegations, denies, segregation of duties):** an administrator with only `authorization:manage` could arrange a delegation of permissions they did not hold between two other people, lift a deny or restriction on such permissions, and switch off a segregation-of-duties rule. The first two now need the permissions involved, and disabling, removing or narrowing a rule needs `authorization:grant-any`. **Upgrade note:** administrators who do these things need the matching authority.
 - **Security (step-up):** the data scope bypass (`data:scope:bypass`), shop-floor account creation, role assignment through invitations and imports, and the AI connector's generated `Search` and `Calculate` did not ask for step-up. They now do, when step-up covers the permission.
 - **Security (SCIM):** a provisioning client could change the e-mail address of any account of its company, and so take it over through a password reset. An account that holds a role outside `Identity:Scim:ManagedRoles` now keeps its address (`403`).

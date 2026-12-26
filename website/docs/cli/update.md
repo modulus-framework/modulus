@@ -124,6 +124,8 @@ Then check what applies to the app. The [changelog](https://github.com/modulus-f
 | `HasQueryFilter` in a module to widen or remove the tenant filter | It only narrows now. Use the host context, or `IgnoreQueryFilters()` with `CrossTenantSql.Allow(reason)` |
 | Authorization administration | An administrator can no longer widen their own access; another administrator has to make the change |
 | The AI connector with a scope map | `Search` and `Calculate` now return only the records the caller's grants cover |
+| The AI connector at all | Breaking: it follows the AI Platform's wire contract v1. Do the changelog's upgrade note, and upgrade the platform first |
+| The Doris analytics sink | It could not load into a real Doris before. Replay the dead letters (`POST /analytics/dead-letters/replay`) |
 
 ## Upgrading to 3.5.0
 
