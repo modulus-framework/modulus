@@ -29,7 +29,7 @@ public sealed class AzureBlobFileStorage(
     }
 
     public async Task DeleteAsync(string path, CancellationToken ct = default)
-        => await GetBlob(path).DeleteAsync(cancellationToken: ct);
+        => await GetBlob(path).DeleteIfExistsAsync(cancellationToken: ct);
 
     public async Task<bool> ExistsAsync(string path, CancellationToken ct = default)
         => await GetBlob(path).ExistsAsync(ct);

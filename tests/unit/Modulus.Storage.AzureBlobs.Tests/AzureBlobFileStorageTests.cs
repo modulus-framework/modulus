@@ -1,4 +1,5 @@
 using System.Web;
+using Azure.Core.Pipeline;
 using Azure.Storage.Blobs;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
@@ -56,6 +57,34 @@ public sealed class AzureBlobFileStorageTests
 
         (await act.Should().ThrowAsync<NotSupportedException>())
             .WithMessage("*UploadAsync*");
+    }
+
+    // Answers every request as Azure does for a blob that is not there.
+    private sealed class BlobNotFoundHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+            {
+                Content = new StringContent(
+                    "<?xml version=\"1.0\" encoding=\"utf-8\"?><Error><Code>BlobNotFound</Code><Message>The specified blob does not exist.</Message></Error>",
+                    System.Text.Encoding.UTF8, "application/xml"),
+            };
+            response.Headers.Add("x-ms-error-code", "BlobNotFound");
+            return Task.FromResult(response);
+        }
+    }
+
+    [Fact]
+    public async Task Deleting_a_blob_that_is_already_gone_is_not_an_error()
+    {
+        var options = new BlobClientOptions { Transport = new HttpClientTransport(new HttpClient(new BlobNotFoundHandler())) };
+        var storage = new AzureBlobFileStorage(
+            new BlobServiceClient(ConnectionString, options), Options.Create(new StorageOptions { BucketName = "files" }));
+
+        var act = () => storage.DeleteAsync("exports/gone.zip");
+
+        await act.Should().NotThrowAsync("a delete is retried after a failure, and the other providers accept it");
     }
 
     [Fact]
