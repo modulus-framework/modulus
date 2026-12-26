@@ -160,7 +160,7 @@ function HomepageHeader() {
         <p className={styles.heroSubtitle}>{siteConfig.tagline}</p>
         <div className={styles.badges} aria-label="Highlights">
           <span className={styles.badge}>.NET 10</span>
-          <span className={styles.badge}>86 libraries</span>
+          <span className={styles.badge}>87 libraries</span>
           <span className={styles.badge}>Apache 2.0</span>
         </div>
         <div className={styles.buttons}>
