@@ -65,7 +65,8 @@ jobs:
             --collect:"XPlat Code Coverage" --settings build/coverage.runsettings --results-directory artifacts/coverage \
             --blame-hang-timeout 10m --blame-hang-dump-type none > unit-test.log 2>&1 &
           tests=$!
-          tail --pid="$tests" -n +1 -f unit-test.log
+          # Lines are cut short on screen: the runner stalls on lines of hundreds of kilobytes. The uploaded log keeps them whole.
+          tail --pid="$tests" -n +1 -f unit-test.log | stdbuf -oL cut -c1-2000
           status=0
           wait "$tests" || status=$?
           kill "$sampler"

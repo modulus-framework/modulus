@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Yarp.ReverseProxy.Forwarder;
@@ -23,6 +24,8 @@ internal sealed class FakeAuthServer : IAsyncDisposable
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
+        // No console logging: one test sends a URL over 1 MB, which every host would print in full and stall the CI runner.
+        builder.Logging.ClearProviders();
         App = builder.Build();
 
         App.MapGet("/.well-known/openid-configuration", () => Results.Json(new Dictionary<string, object?>
@@ -143,6 +146,8 @@ internal sealed class FakeApi : IAsyncDisposable
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
+        // No console logging: one test sends a URL over 1 MB, which every host would print in full and stall the CI runner.
+        builder.Logging.ClearProviders();
         App = builder.Build();
         App.MapMethods("/{**path}", ["GET", "POST"], (HttpRequest request) =>
         {
@@ -232,6 +237,8 @@ internal sealed class BffTestHost : IAsyncDisposable
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
+        // No console logging: one test sends a URL over 1 MB, which every host would print in full and stall the CI runner.
+        builder.Logging.ClearProviders();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Bff:Authority"] = "https://auth",
